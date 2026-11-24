@@ -203,3 +203,57 @@ test('V2 worker batches contexts, reuses invocation auth and never POSTs a defer
  assert.equal((await handleWorker(request,secret,run)).status,401);assert.equal((await handleWorker(request,secret,run,claim)).status,200);assert.equal((await handleWorker(request,secret,run,claim)).status,409);assert.equal(calls,1);
  assert.equal((await handleWorker(request,secret,run,async()=>{throw Error('PRIVATE');})).status,503);
  });
+
+test('customer email templates render approved events, truthful money, safe links and conditional promotion',async()=>{
+ const {orderMessage,customerEmailSettings}=await loadTs('../src/lib/order-integrations/messages.ts',{'../orders/availability':{ORDER_AVAILABILITY_NOTICE,ORDER_CAPACITY_REFUND_NOTICE},'./policy':{publicOrigin},'./links':{openLink},'../collections/policy':{productImage,COLLECTION_POLICY_TEXT}});
+ const id=randomUUID(),batch=randomUUID(),token='b'.repeat(64),hash=createHash('sha256').update(token).digest('hex');
+ const p={customer_email_v2:true,batch_id:batch,order_code:'SAMA-0123456789ABCDEF',name:'<script>Owner</script>',email:'owner@example.test',quantity:2,deposit_cents:11900,total_cents:21800,product_subtotal_cents:23800,discount_cents:2000,delivery_cents:0,balance_cents:9900,outstanding_cents:9900,received_cents:9900,product:'Studio-Air',image_url:'/dryer.webp',method:'delivery',balance_hash:hash,link_envelope:sealLink(token,id,secret),email_settings:customerEmailSettings({PAYNOW_PAYEE_NAME:'SamaSama',PAYNOW_UEN:'202600001A',PAYNOW_QR_IMAGE:'/paynow.png',COLLECTION_LOCATION:'Warehouse test location',COLLECTION_HOURS:'By agreed appointment'})};
+ const render=(event,change={})=>orderMessage(event,{...p,...change},id,'https://example.com',secret);
+ for(const event of ['order_received','deposit_received','balance_requested','balance_paid','ready']){
+  const mail=render(event);assert.ok(!mail.html.includes('<script>'));assert.ok(mail.html.includes('&lt;script&gt;'));assert.match(mail.html,/<table/);assert.match(mail.html,/dryer.webp/);assert.match(mail.text,/hello@samasama.sg/);assert.ok(!mail.text.includes('[Payment'));assert.ok(!mail.text.includes('Share this batch'));
+ }
+ assert.ok(render('order_received').text.includes(ORDER_CAPACITY_REFUND_NOTICE));
+ const plain=render('deposit_received');assert.match(plain.text,/View batch progress/);assert.ok(!plain.text.includes('Share this batch'));
+ const promotional=render('deposit_received',{can_share:true});assert.match(promotional.text,/Share this batch/);assert.ok(!promotional.text.includes('/balance/'));
+ const balance=render('balance_requested');assert.match(balance.text,/S\$238.00/);assert.match(balance.text,/−S\$20.00/);assert.match(balance.text,/Remaining balance: S\$99.00/);assert.match(balance.html,/href="https:\/\/example.com\/balance\//);
+ const paid=render('balance_paid');assert.match(paid.text,/Balance payment verified: S\$99.00/);assert.match(paid.text,/Remaining balance: S\$0.00/);assert.match(paid.text,/not necessarily been dispatched/);
+ const collection=render('ready',{method:'collection',outstanding_cents:0,collection_url:'https://example.com/collection/owner.token'});assert.match(collection.text,/Balance payable at collection: S\$0.00/);assert.match(collection.text,/Authorise a collector/);assert.match(collection.text,/original photo ID/);assert.ok(!collection.text.includes('storage costs'));assert.ok(!collection.text.includes('Book my collection'));
+ const booked=render('ready',{method:'collection',email_settings:{...p.email_settings,bookingInstructions:'Book before travelling.',bookingUrl:'/appointments'}});assert.match(booked.text,/Book my collection/);
+ for(const change of [{email_settings:{}},{email_settings:{payee:'[Payee]',identifier:'202600001A'}},{email_settings:{payee:'Test',identifier:'202600001A',qr:'//evil.test/qr.png'}}])assert.throws(()=>render('order_received',change),/PAYMENT_SETUP_REQUIRED/);
+ assert.throws(()=>render('ready',{method:'collection',email_settings:{}}),/COLLECTION_SETUP_REQUIRED/);
+ assert.throws(()=>render('ready',{method:'collection',email_settings:{...p.email_settings,bookingUrl:'https://evil.test/appointments'}}),/INVALID_PUBLIC_EMAIL_LINK/);
+ assert.throws(()=>render('ready',{method:'collection',collection_policy:true}),/FEE_NOTICE_REVIEW_REQUIRED/);
+ assert.throws(()=>render('balance_requested',{method:'collection'}),/DELIVERY_ONLY_EMAIL/);
+ assert.throws(()=>render('balance_requested',{total_cents:19800}),/PAYMENT_BREAKDOWN_MISMATCH/);
+ assert.throws(()=>render('balance_paid',{received_cents:10000}),/PAYMENT_RECEIPT_MISMATCH/);
+ assert.throws(()=>render('deposit_received',{image_url:'javascript:alert(1)'}),/PRODUCT_IMAGE_REQUIRED/);
+});
+
+test('customer-email worker uses bounded contexts and guarded sends; setup/RPC failures and uncertain POSTs remain safe',async()=>{
+ const previous={...process.env};Object.assign(process.env,{ORDER_RUNTIME_V2:'true',ORDER_CUSTOMER_EMAILS_V2:'true',MANUAL_BALANCE_INSTALLED:'true',CAMPAIGN_DISCOUNTS_INSTALLED:'true',ORDER_EMAIL_ENABLED:'true',ORDER_EMAIL_LINK_KEY:secret,NEXT_PUBLIC_SITE_URL:'https://example.com',FULFILMENT_V2_ENABLED:'false'});
+ try{
+ for(const scenario of ['allowed','changed','context_failure','missing_context','setup_missing','timeout']){
+  let sends=0,contexts=0,markers=0;const jobs=Array.from({length:2},()=>({id:randomUUID(),order_id:randomUUID(),kind:'email',event:'deposit_received',payload:{email:'owner@example.com'},lease_token:randomUUID(),attempts:1,preparation_failures:0,status:'processing'}));
+  const order=j=>({id:j.order_id,batch_id:randomUUID(),customer_email:'owner@example.com',customer_name:'Owner',quantity:1,fulfilment_method:'collection',payment_status:'VERIFIED',deposit_verified_at:new Date().toISOString(),integration_revision:7});
+  const db={async rpc(name,args){
+   if(name==='claim_order_jobs_v2')return{data:jobs.map(j=>({...j}))};
+   if(name==='order_customer_email_contexts'){contexts++;assert.equal(args.p_claims.length,2);return scenario==='context_failure'?{error:{message:'PRIVATE'}}:{data:jobs.map(j=>({job_id:j.id,order:order(j),product:'Everyday Air',email_details:scenario==='missing_context'?undefined:{can_share:true,consent_id:randomUUID(),consent_at:new Date().toISOString()}}))};}
+   if(name==='begin_order_customer_email_send'){markers++;assert.equal(args.p_revision,7);assert.equal(args.p_promotional,true);assert.ok(args.p_contact);return{data:scenario==='changed'?'changed':'allowed'};}
+   if(name==='record_order_worker_metrics')return{};throw Error('Unexpected RPC '+name);
+  },from(table){let patch;const filters=[];const q={select(){return q;},update(v){patch=v;return q;},eq(k,v){filters.push([k,v]);return q;},async single(){assert.equal(table,'orders');return{data:order(jobs[0])};},async maybeSingle(){return apply();},then(resolve,reject){return Promise.resolve(apply()).then(resolve,reject);}};
+   function apply(){const j=jobs.find(j=>j.id===filters.find(([k])=>k==='id')?.[1]);assert.ok(j);Object.assign(j,patch);return{data:{id:j.id}};}return q;}};
+  const {processOrderJobs}=await loadTs('../src/lib/order-integrations/worker.ts',{
+   '@/lib/operations/telemetry':{workerMetrics,observeQuery},'@/lib/collections/access':{collectionToken},'@/lib/orders/db':{orderDb:()=>db},'@/lib/mail/config':{mailSendingConfig:()=>({})},
+   '@/lib/mail/zoho-transport':{prepareZohoMail:async()=>async()=>{sends++;if(scenario==='timeout')throw Error('PRIVATE provider timeout');return'123';}},
+   './policy':{emailStillRelevant,publicOrigin},'./messages':{customerEmailSettings:()=>({}),orderMessage:(event,p)=>{assert.equal(p.customer_email_v2,true);assert.equal(p.name,'Owner');assert.equal(p.can_share,true);if(scenario==='setup_missing')throw Error('PAYMENT_SETUP_REQUIRED');return{to:p.email,text:'Test'};}},'./crm':{validateCrm:()=>{},prepareCrm:()=>{},crmRecord:()=>{}}
+  });
+  await processOrderJobs('email');assert.equal(contexts,1);
+  if(scenario==='allowed'){assert.equal(sends,2);assert.equal(markers,2);assert.ok(jobs.every(j=>j.status==='sent'));}
+  else if(scenario==='timeout'){assert.equal(sends,2);assert.ok(jobs.every(j=>j.status==='review'&&j.error_code==='PROVIDER_OUTCOME_UNCERTAIN'));}
+  else{assert.equal(sends,0);if(scenario==='changed')assert.equal(markers,2);else assert.equal(markers,0);}
+  if(scenario==='setup_missing')assert.ok(jobs.every(j=>j.status==='failed'&&j.error_code==='PAYMENT_SETUP_REQUIRED'));
+  if(scenario==='missing_context')assert.ok(jobs.every(j=>j.status==='failed'&&j.error_code==='EMAIL_CONTEXT_REQUIRED'));
+  if(scenario==='context_failure')assert.ok(jobs.every(j=>j.status==='queued'&&j.error_code==='PREPARATION_FAILED'));
+ }
+ }finally{for(const k of Object.keys(process.env))if(!(k in previous))delete process.env[k];Object.assign(process.env,previous);}
+});

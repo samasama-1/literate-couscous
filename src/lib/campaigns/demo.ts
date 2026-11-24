@@ -4,7 +4,7 @@ export const demoCampaign: Campaign = {
   id:'00000000-0000-4000-8000-000000000001',name:'The first home shortlist · test campaign',slug:'home-shortlist-test',
   description:'Two hairdryers. Two air fryers. Help us choose our first drop.',
   headline:'Four shortlisted products. Which one belongs in your home?',
-  subheadline:'Meet two hairdryers and two air fryers on our shortlist. Choose the product you’re interested in and help shape what we bring in next. There’s nothing to pay, and registering does not place an order.',
+  subheadline:'Meet two hairdryers and two air fryers on our shortlist. Choose the product you’re interested in and help shape what we bring in next. There’s nothing to pay, and registering does not place an order. We’ll share batch details and estimated fulfilment timing when orders open.',
   cta_text:'Register my interest',confirmation_text:'Thanks for helping us choose what to bring in next. There’s nothing to pay, and you haven’t placed an order.',
   status:'active',starts_at:null,ends_at:null,reservation_enabled:false,is_test:true,created_at:timestamp,updated_at:timestamp,
 };
@@ -15,16 +15,16 @@ const options = [
     benefit:'A simple handheld design',
     description:'A straight-barrel hairdryer with handle-mounted controls and an air-intake grille at the base.',
     why:'A clean, straightforward design to compare with the folding option.',
-    specs:['Handle-mounted controls','Air intake at the base of the handle','White and graphite finishes shown in the supplied images'],
-    tradeoff:'Power, motor speed and weight are still to be confirmed.',image:'hairdryer-a.webp',
+    specs:['Handle-mounted controls','Air intake at the base of the handle','Colour as shown in the product photo','Duckbill attachment included'],
+    tradeoff:'',image:'hairdryer-a.webp',
   },
   {
     name:'Studio-Air',label:'Hairdryer B',price:11900,
     benefit:'Folding away between uses',
     description:'A folding hairdryer with a brushless motor, digital display and separate airflow and heat controls. The image shows two views of the same model.',
     why:'A rotating folding handle and adjustable settings offer a different everyday setup.',
-    specs:['1,600 W at 220–240 V (supplier specification)','110,000 rpm BLDC motor (supplier specification)','Three speeds and three heat settings','Cool-air function and LED display','Rotating folding handle'],
-    tradeoff:'Final colour and included attachments are still to be confirmed.',image:'hairdryer-b.webp',
+    specs:['1,600 W at 220–240 V (supplier specification)','110,000 rpm BLDC motor (supplier specification)','Three speeds and three heat settings','Cool-air function and LED display','Rotating folding handle','Full attachment set included','Colour as shown in the product photo'],
+    tradeoff:'',image:'hairdryer-b.webp',
   },
   {
     name:'Double Stack Steamer/Airfryer',label:'Air fryer A',price:22900,
@@ -40,7 +40,7 @@ const options = [
     description:'A black air fryer with a front viewing window, a pull-out drawer and a digital control panel.',
     why:'The viewing window and front-facing controls make this a useful design to compare with the stacked option.',
     specs:['Single front drawer','Viewing window in the drawer','Digital front control panel'],
-    tradeoff:'Capacity, power and cooking modes are still to be confirmed.',image:'air-fryer-b.webp',
+    tradeoff:'',image:'air-fryer-b.webp',
   },
 ];
 export const demoProducts: CampaignProduct[] = options.map((p,i)=>({

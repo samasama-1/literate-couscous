@@ -2,6 +2,14 @@
 
 Historical evidence recorded 22 September 2026; planned lineup updated 16 November 2026; local preview aligned 17 November 2026. Internal reference only; do not copy supplier names, model codes or this document into public campaign fields without approval.
 
+## Interest-stage decisions — 17 November
+
+Marcus confirmed Everyday Air uses the selected VGO 1; manufacturer/model identifiers remain internal. Use only Everyday Air, Studio-Air, Single Stack Steamer/Airfryer and Double Stack Steamer/Airfryer publicly. Campaign stays open until manually closed (no end date). Colours match the product photographs. Everyday Air includes the duckbill attachment (interpreting “everyday studio” in the instruction as Everyday Air); Studio-Air includes the full attachment set. Do not invent a list of attachments until supplied.
+
+Electrical configuration and warranty/support terms are deferred from interest-stage copy, not confirmed or waived. Keep them as mandatory pre-purchase checks. Fulfilment timing depends on interest; communicate batch details and an estimate when orders open, with no fixed launch/shipping promise now. Remove public “still to be confirmed” placeholders for these deferred details, retaining evidence limits internally. The existing air-fryer source pairing below remains the evidence record; the later conversational table reversed it. Marcus said the remaining details are correct for now, which is not independent evidence to transfer Careline specifications to Biyi or swap photos. Resolve exact final SKU/photo pairing before paid launch.
+
+Local demo/template and acknowledgement wording updated only; existing saved campaign records must be reviewed separately in Admin. No production writes, emails or SQL changes are required for this copy revision.
+
 ## Planned launch lineup — confirmed 16 November
 
 Marcus confirmed two hairdryers and two air fryers for the launch-copy review:

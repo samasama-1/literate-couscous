@@ -2,3 +2,7 @@
 # Do not disable JWT verification globally or for other functions.
 [functions.operations-export]
 verify_jwt = false
+
+# Dedicated channel-bound HMAC + single-use database invocation, never public JWT trust.
+[functions.operations-alerts]
+verify_jwt = false

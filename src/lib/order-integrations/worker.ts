@@ -5,7 +5,7 @@ import {orderDb} from '@/lib/orders/db';
 import {mailSendingConfig} from '@/lib/mail/config';
 import {prepareZohoMail} from '@/lib/mail/zoho-transport';
 import {emailStillRelevant,publicOrigin} from './policy';
-import {orderMessage} from './messages';
+import {orderMessage,customerEmailSettings} from './messages';
 import {crmRecord,prepareCrm,validateCrm} from './crm';
 type WorkerOrder=import('./policy').OrderState&{id:string;batch_id:string;customer_name:string;quantity:number;ready_at:string;customer_email:string;fulfilment_method:string;collection_access_version:number;integration_revision:number};
 type Job={id:string;order_id:string;event:string;payload:Record<string,unknown>;lease_token:string;attempts:number;kind:'email'|'crm';priority?:number;preparation_failures?:number};
@@ -19,13 +19,15 @@ export async function processOrderJobs(kind:'email'|'crm') {
  const authInstalled=process.env.COLLECTION_AUTH_INSTALLED==='true';
  const collectionEnabled=authInstalled&&process.env.DELEGATED_COLLECTION_ENABLED==='true';
  const storageEnabled=process.env.FULFILMENT_V2_ENABLED==='true'&&process.env.COLLECTION_FEE_HOLD_INSTALLED!=='true';
+ const customerEmails=kind==='email'&&process.env.ORDER_CUSTOMER_EMAILS_V2==='true';
+ if(customerEmails&&(process.env.ORDER_RUNTIME_V2!=='true'||!manualBalances||process.env.CAMPAIGN_DISCOUNTS_INSTALLED!=='true'))throw Error('CUSTOMER_EMAIL_PREREQUISITES');
  const runtimeV2=process.env.ORDER_RUNTIME_V2==='true',metrics=workerMetrics(),runStarted=performance.now();
  const db=orderDb((ms,failed)=>observeQuery(metrics,ms,failed));
  try{
  const {data,error}=await db.rpc(runtimeV2?'claim_order_jobs_v2':'claim_order_jobs',{p_kind:kind,p_limit:runtimeV2?10:3});if(error)throw Error('QUEUE_UNAVAILABLE');
  const jobs=((data||[]) as Job[]).sort((a,b)=>(a.priority??1)-(b.priority??1));
- const contextResult=runtimeV2&&jobs.length?await db.rpc('order_job_contexts',{p_claims:jobs.map(j=>({id:j.id,lease:j.lease_token}))}):null;
- const contexts=(contextResult?.data||[]) as {job_id:string;order:WorkerOrder;product:string|null;image_url:string|null;policy_version:string|null}[];
+ const contextResult=runtimeV2&&jobs.length?await db.rpc(customerEmails?'order_customer_email_contexts':'order_job_contexts',{p_claims:jobs.map(j=>({id:j.id,lease:j.lease_token}))}):null;
+ const contexts=(contextResult?.data||[]) as {job_id:string;order:WorkerOrder;product:string|null;image_url:string|null;policy_version:string|null;email_details?:Record<string,unknown>}[];
  let mailSender:Awaited<ReturnType<typeof prepareZohoMail>>|undefined;
  let crmSender:Awaited<ReturnType<typeof prepareCrm>>|undefined;
  for(const [index,job] of jobs.entries()){
@@ -69,21 +71,25 @@ export async function processOrderJobs(kind:'email'|'crm') {
    if(kind==='email'&&!emailStillRelevant(job.event,job.payload,latest,Date.now(),manualBalances)){await finish('skipped','NO_LONGER_RELEVANT');continue;}
    if(kind==='email'&&collectionUrl){const boundVersion=runtimeV2?context?.order.collection_access_version:(parseInt(String(o.collection_access_version),10)||1);if(latest.collection_access_version!==boundVersion||latest.fulfilment_method!=='collection'){await finish('skipped','COLLECTION_ACCESS_CHANGED');continue;}}
    const crmPayload=kind==='crm'?crmRecord({...o,...latest}):null;
-   const message=kind==='email'?orderMessage(job.event,{...job.payload,...(job.event==='ready'?{balance_cents:latest.balance_paid_at?0:latest.balance_due_cents}:{}),product:productName,image_url:imageUrl,batch_id:o.batch_id,collection_url:collectionUrl,collection_policy:collectionPolicy},job.order_id,origin,process.env.ORDER_EMAIL_LINK_KEY||''):null;
-   const {data:marker,error:markerError}=runtimeV2?await db.rpc('begin_order_job_send',{p_id:job.id,p_lease:job.lease_token,p_revision:context?.order.integration_revision}):await db.from('order_integration_jobs').update({send_started_at:new Date().toISOString()}).eq('id',job.id).eq('status','processing').eq('lease_token',job.lease_token).is('send_started_at',null).select('id').maybeSingle();
+   if(customerEmails&&!context?.email_details)throw Error('EMAIL_CONTEXT_REQUIRED');
+   const details=context?.email_details;
+   const message=kind==='email'?orderMessage(job.event,{...job.payload,...(customerEmails?{...details,name:o.customer_name,quantity:o.quantity,method:latest.fulfilment_method,customer_email_v2:true,email_settings:customerEmailSettings(process.env)}:{}),...(job.event==='ready'?{balance_cents:latest.balance_paid_at?0:latest.balance_due_cents}:{}),product:productName,image_url:imageUrl,batch_id:o.batch_id,collection_url:collectionUrl,collection_policy:collectionPolicy},job.order_id,origin,process.env.ORDER_EMAIL_LINK_KEY||''):null;
+   const {data:marker,error:markerError}=runtimeV2?await db.rpc(customerEmails?'begin_order_customer_email_send':'begin_order_job_send',{p_id:job.id,p_lease:job.lease_token,p_revision:context?.order.integration_revision,...(customerEmails?{p_contact:details?.consent_id??null,p_consent_at:details?.consent_at??null,p_promotional:job.event==='deposit_received'&&details?.can_share===true}:{})}):await db.from('order_integration_jobs').update({send_started_at:new Date().toISOString()}).eq('id',job.id).eq('status','processing').eq('lease_token',job.lease_token).is('send_started_at',null).select('id').maybeSingle();
    if(markerError)throw Error('SEND_MARKER_FAILED');
    if(runtimeV2&&marker!=='allowed'){if(marker==='deferred'||marker==='changed')metrics.deferred++;continue;}
    if(!marker)continue;
    started=true;
    const providerId=kind==='email'?await sendMail!(message!):await sendCrm!(crmPayload!);
    await finish('sent',null,providerId);metrics.sent++;
-  }catch{
+  }catch(e){
    metrics.errors++;
    // Never replay a POST with an uncertain outcome, including CRM workflows in future.
    if(started){try{await finish('review','PROVIDER_OUTCOME_UNCERTAIN');}catch{/* Expired lease will become review. */}}
    else {
-    const failures=(job.preparation_failures||0)+1,terminal=runtimeV2?failures>=5:job.attempts>=5;
-    await db.from('order_integration_jobs').update({status:terminal?'failed':'queued',error_code:'PREPARATION_FAILED',...(runtimeV2?{preparation_failures:failures}:{}),available_at:new Date(Date.now()+Math.min(3600,60*2**job.attempts)*1000).toISOString()}).eq('id',job.id).eq('status','processing').eq('lease_token',job.lease_token);
+    const setupErrors=['PAYMENT_SETUP_REQUIRED','COLLECTION_SETUP_REQUIRED','PRODUCT_REQUIRED','PRODUCT_IMAGE_REQUIRED','PAYMENT_BREAKDOWN_MISMATCH','PAYMENT_RECEIPT_MISMATCH','EMAIL_CONTEXT_REQUIRED','FEE_NOTICE_REVIEW_REQUIRED','DELIVERY_ONLY_EMAIL','INVALID_PUBLIC_EMAIL_LINK'];
+    const safeCode=e instanceof Error&&setupErrors.includes(e.message)?e.message:'PREPARATION_FAILED';
+    const failures=(job.preparation_failures||0)+1,terminal=safeCode!=='PREPARATION_FAILED'||(runtimeV2?failures>=5:job.attempts>=5);
+    await db.from('order_integration_jobs').update({status:terminal?'failed':'queued',error_code:safeCode,...(runtimeV2?{preparation_failures:failures}:{}),available_at:new Date(Date.now()+Math.min(3600,60*2**job.attempts)*1000).toISOString()}).eq('id',job.id).eq('status','processing').eq('lease_token',job.lease_token);
    }
   }
  }

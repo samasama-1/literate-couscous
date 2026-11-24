@@ -1,10 +1,50 @@
 # SamaSama public-launch checklist
 
-Updated 17 November 2026 · Asia/Singapore · working launch register
+Updated 18 November 2026 · Asia/Singapore · working launch register
 
 **Launch remains on hold.** This checklist records local work, owner decisions and verification still needed. It does not authorize deployment, remote SQL, customer emails, production settings or deletion. Unchecked means outstanding **or not yet verified**; it does not mean every item is absent from production. Older setup guides describe earlier versions and must not override the current security gates.
 
 Owners: **Build** = implementation/testing; **Marcus** = content, commercial/provider decisions and approval; **Admins** = day-to-day operational checks; **Joint** = controlled acceptance and release.
+
+## Operational alerts prepared locally — 18 November
+
+[Setup, activation gates and limitations](operations-alerts-setup-2026-11-18.md). A separate Supabase monitor, private incident/delivery RPCs, grouped hello@samasama.sg alerts, dashboard acknowledgement and opt-in Google publication reporting are now prepared locally. Rules cover stale workers, overdue important emails, failed/uncertain jobs and stale/failed/unknown backups, with hourly unresolved reminders and recovery notices. Authentication, one-use signed requests, shared mail budget, send markers and bounded notification retention are preserved. Installation/expectation flags default off and the new schedule is created paused. Nothing has been activated, deployed or applied remotely.
+
+Still required: approve/install SQL and Edge settings, configure expectations to actual worker cadence, update/enable Google reporting, choose an independent fallback monitor and validate actual inbox/recovery behavior. Shared Zoho/DB outages can prevent these emails. The earlier latest-only Sheets retention, bounded export cleanup, recovery and other launch gaps remain open.
+
+## Local operations audit completed — 18 November
+
+[Findings and implementation order](reviews/operations-readiness-audit-2026-11-18.md). 36 local runtime/scheduler/integration/export/collector tests passed with external network blocked. No production inspection/changes or emails. Existing authenticated bounded workers and health reports are confirmed in source. Open issues at audit time (local alert preparation now recorded above): no dedicated alert pipeline; V1/V2 schedule and configured sending capacity unverified; hidden previous Sheet copies conflict with latest-only policy; unbounded export expiry cascade/startup cleanup; exported handover label is not live release authority; active cleanup, resolved-job retention and recovery procedure remain unverified/incomplete. CEO access/duties remain confirmed; provider upgrades and independent recovery verification remain pending. Metadata-only `operations_readiness_preflight.sql` is prepared for a later owner-run check; it is not a migration or an activation script.
+
+## Operational ownership confirmed — 18 November
+
+Marcus confirms the CEO has individual admin access and it works; daily duties have been assigned internally. Do not request names of the primary/backup again merely because they are not recorded here. Alert destination: **hello@samasama.sg**. Actual alert delivery/configuration remains to be activated/verified, not completed by selecting an address.
+
+Bank verification, exceptions and refunds: **Marcus and CEO**. Delivery coordination: **Marcus**. This records operational authority; it does not claim the current application enforces per-person financial roles. Verify technical access against these responsibilities before paid launch; do not assume all future admins inherit financial authority.
+
+Provider upgrades planned for this week, not yet completed. Confirm actual Vercel/Supabase/Zoho plans and budgets afterward. Recovery arrangement acknowledged, but independent access to provider accounts, backup availability and a recovery exercise remain unverified. No production settings, alerts, permissions or provider plans changed by this update.
+
+## Journey review and cargo-update drafts — 17 November
+
+Marcus requested an end-to-end CEO walkthrough with customer/admin/email views before controlled live tests. An isolated interactive preview now covers promotional registration, coupon, order/deposit, batch approval, proposed packing/shipped/received milestones, collection/delegate/desk payment/handover and delivery charge/balance/date/permission/proof, with stop cases. Core emails are rendered from local templates; milestone/scheduling/completion examples are explicitly drafts, not implemented send flows. [Cargo update copy](cargo-update-email-drafts-2026-11-17.md) and [review/acceptance agenda](launch-journey-review-2026-11-17.md). No remote tests, sends or production writes performed. Product readiness details and down-to-earth review videos will be provided later by Marcus; electrical/safety/warranty evidence remains a before-purchase gate.
+
+## Delivery arrangements agreed — 17 November
+
+Marcus approved Singapore-only third-party doorstep delivery, with vendor selection pending. Pricing changes from the initially proposed fee per product/unit to **shipment-based pricing**, using product size/parcel requirements and vendor quotations. Combine items where practical; do not automatically multiply a fee by order quantity. Actual rates, parcel limits and any access/coverage exceptions remain unconfirmed. Customer selects delivery at checkout; admin confirms the charge and obtains agreement before issuing the delivery balance request. No rate, fee formula or automatic quotation is activated by this decision.
+
+Admin offers delivery dates, customer indicates a preference, then admin confirms with the vendor. Proposed date selection/confirmation flow is not yet implemented. Verify full payment before dispatch; courier confirmation supports the admin's delivered status. SamaSama remains the support contact. Included reattempts depend on the selected contract; obtain agreement before customer-caused additional-cost rebooking, and do not automatically charge for courier/SamaSama errors. An unsuccessful attempt must not mark the order delivered. Marcus subsequently approved unattended doorstep placement **only with explicit customer permission**. Do not infer permission from selecting delivery or a missing response. The courier must support the requested arrangement; retain minimal order-linked permission evidence and courier proof of delivery. The permission-capture flow and vendor proof format still need implementation/confirmation; no blanket liability waiver is approved. No vendor, exact fee, delivery-window guarantee or production changes were selected.
+
+## Core order-email implementation — 17 November
+
+Five supplied drafts are now implemented locally behind `ORDER_CUSTOMER_EMAILS_V2`, using existing durable events and schedules. [Rollout/settings/acceptance](order-customer-emails-rollout-2026-11-17.md). Deposit receipts include neutral batch progress for everyone and consent-gated sharing, rechecked at send time. Missing operational settings/data block the affected new template with a visible not-sent error. New service-only SQL context/send wrappers are prepared; no remote action or activation. Payment and collection setup, rendered/inbox acceptance and existing wider launch gates remain outstanding. Other proposed email events remain unimplemented/drafts unless separately documented.
+
+## Core order-email drafts received — 17 November
+
+Marcus supplied purchase/deposit instructions, deposit verification, delivery balance request/receipt and collection-ready copy. [Drafts and implementation gates](order-email-copy-drafts-2026-11-17.md) retain the text without enabling it. Remaining: capacity-refund assurance, consent-gated optional promotional content, authoritative gross/net/receipt mappings, payment and collection operational details, rendered previews, approval and inbox acceptance. No sender/queue/settings changes made.
+
+## Interest-stage product copy decisions — 17 November
+
+Public manufacturer/model names stay hidden; Everyday Air's internal selection is VGO 1. Campaign closes manually. Colours follow photos; Everyday Air includes a duckbill attachment, Studio-Air the full attachment set (itemisation pending). Electrical configuration and warranty/support details are intentionally omitted at interest stage but remain required before paid orders open. Batch details and estimated fulfilment timing will be shared when orders open. Local demo/template and email copy reflect this scope; saved production campaign content is not rewritten. Product evidence gaps remain tracked in the source register, including the air-fryer mapping discrepancy.
 
 ## Promotional subscription revision — 17 November
 
@@ -30,7 +70,7 @@ Campaign-page review — 17 November: the no-write `/campaign-preview` now shows
 | 2 | Prepare the compatible campaign cutover; verify current SQL/runtime/provider settings, private-link redaction, historical queues/consent and automatic worker outcomes using controlled records/inboxes after approval. | Build + Admins; Marcus authorizes changes/sends |
 | 3 | Finalize purchase, deposit, delivery-balance and collection-ready emails; supply real collection hours/location, delivery instructions and cancellation/warranty rules. Validate product evidence, closing dates and actual launch-batch configuration. | Marcus + Build |
 | 4 | Complete campaign/coupon and paid-order acceptance: real bank verification, final pricing, excess-payment/refund handling, owner/delegate collection, delivery and competing staff handovers. | Joint |
-| 5 | Verify CEO individual access, responsible admin alerts, queue recovery, scheduled workers, latest successful Sheet backup, cleanup/retention and recovery procedures. Confirm launch hosting/sending capacity. | Admins + Build; Marcus approves provider changes |
+| 5 | CEO access and daily responsibility confirmed; verify actual alerts, queue recovery, scheduled workers, latest successful Sheet backup, cleanup/retention and recovery procedures. Confirm launch hosting/sending capacity. | Admins + Build; Marcus approves provider changes |
 | 6 | Reconcile public copy/policies, remove demo content, complete mobile/privacy checks and approve public opening explicitly. Keep Coming Soon until these gates pass. | Joint |
 
 Storage charging remains **off** until usable-notice/bounce, reminder and hold/resumption controls are ready. It may be deferred only with accurate public wording and a safe admin process. Weekly progress emails and exact overdue-reminder content/timings remain unapproved drafts; weekly refers to progress updates, not overdue collection notices. A rich email editor, advanced analytics and extra CRM product fields can follow launch if not promised to customers.
@@ -175,10 +215,12 @@ Done when: retention is bounded and approved, the last successful emergency copy
 
 ## 5. Admin access, monitoring and capacity — Build + Admins + Marcus
 
-- [ ] Verify the CEO has an individual Supabase login and authorized `ADMIN_EMAILS` entry in the correct deployed environment. Test sign-in, sign-out, non-admin denial and account recovery. This is a verification item because completion has not been independently confirmed.
+- [x] Marcus confirms CEO individual admin access works (18 November).
+- [ ] Separately verify sign-out, non-admin denial, account recovery and financial permissions match Marcus/CEO-only operational authority; no independent technical verification is implied by the access confirmation.
 - [ ] Confirm secure admin authentication/session controls and permissions for financial adjustments and releases. Avoid shared credentials; consider stronger authentication for sensitive actions.
 - [ ] Enable reviewed Operations health only after its SQL/runtime prerequisites and tests pass. Report backlog, oldest due job, failures/review, latency and missing worker heartbeats; include campaign-confirmation work too.
-- [ ] Configure protected alerts and assign an on-duty admin/acknowledgement procedure. “All admins” must not mean an alert goes unowned.
+- [x] Marcus confirms daily operational responsibilities are assigned internally (18 November). Alert inbox agreed: hello@samasama.sg.
+- [ ] Configure protected alerts, verify delivery to that inbox and test the assigned admin acknowledgement/escalation process.
 - [ ] Test bounded pagination/search, queue claims, shared provider limits, cleanup and contention at 100/500/1,000/2,000 synthetic orders. Local timing samples are not a production load guarantee.
 - [ ] Confirm Vercel/Supabase launch upgrades, spend alerts, database/connection/egress headroom, provider budgets and the proposed transactional-mail channel. No paid resource is created by this checklist.
 - [ ] Plan compatible worker cutover: pause old schedules, drain/reconcile in-flight work, migrate/deploy the compatible revision, validate, then activate reviewed limits/schedules. V1 direct send markers are incompatible with the V2 guards; simply toggling the app flag is not a complete rollback.

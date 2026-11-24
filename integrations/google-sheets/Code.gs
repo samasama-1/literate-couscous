@@ -133,10 +133,22 @@ function statusCells_(sheetId,startRow,values) {
     fields:'userEnteredValue'}};
 }
 
+// Opt-in monitor heartbeat. Never changes export publication or retries it.
+function reportBackupHealth_(c,attemptAt,outcome,snapshotId) {
+  try {
+    if(PropertiesService.getScriptProperties().getProperties().OPERATIONS_ALERT_REPORTING!=='true') return;
+    const url=c.EXPORT_URL.replace(/\/operations-export$/, '/operations-alerts/backup-status');
+    const r=UrlFetchApp.fetch(url,{method:'post',contentType:'application/json',followRedirects:false,muteHttpExceptions:true,
+      headers:{'X-Export-Secret':c.EXPORT_SECRET},payload:JSON.stringify({attempt_at:attemptAt,outcome:outcome,snapshot_id:snapshotId||null})});
+    if(r.getResponseCode()!==200) console.log('Operations backup health report unavailable; check monitor.');
+  } catch { console.log('Operations backup health report unavailable; check monitor.'); }
+}
+
 function runDailyExport() {
   const lock=LockService.getScriptLock();
   if(!lock.tryLock(1000)) return;
   let c;
+  let completedSnapshotId=null;
   let stage='CONFIGURATION';
   const attemptAt=new Date().toISOString();
   try {
@@ -154,6 +166,7 @@ function runDailyExport() {
     cleanupStaging_(c.SPREADSHEET_ID);
     stage='START_SNAPSHOT';
     const snapshot=fetchExport_(c,{action:'start',id:Utilities.getUuid()},deadline);
+    completedSnapshotId=snapshot && snapshot.id;
     stage='SNAPSHOT_VALIDATION';
     if(!snapshot || !/^[a-f0-9-]{36}$/i.test(snapshot.id || '') || !Number.isFinite(Date.parse(snapshot.captured_at))) throw new Error('Invalid snapshot.');
     if(snapshot.schema_version!==EXPORT_SCHEMA_VERSION || snapshot.profile!==EXPORT_PROFILE) throw new ExportFailure('SCHEMA_MISMATCH');
@@ -209,7 +222,9 @@ function runDailyExport() {
     publish.push(statusCells_(statusId,1,[new Date().toISOString(),snapshot.captured_at,snapshot.orders,snapshot.activity,attemptAt,'Success',snapshot.id]));
     // One atomic request publishes BOTH tabs and their success marker together.
     Sheets.Spreadsheets.batchUpdate({requests:publish},c.SPREADSHEET_ID);
+    reportBackupHealth_(c,attemptAt,'success',completedSnapshotId);
   } catch(error) {
+    if(c) reportBackupHealth_(c,attemptAt,'failed',null);
     const diagnostic=stage+' / '+failureCode_(error);
     // Names are reread: an ambiguous publish response must never delete live tabs.
     if(c) try { cleanupStaging_(c.SPREADSHEET_ID); } catch { /* Retry cleanup next run. */ }

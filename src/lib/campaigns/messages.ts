@@ -12,7 +12,7 @@ export function campaignAcknowledgement(input:{name:string;price:string;coupon?:
   {text:`You’ve registered your interest in ${name}, with an estimated launch price of ${price}.`},
   {text:'Your input helps guide our sourcing decisions. Before we open a batch, we review suppliers, check product claims and samples, and work through the fulfilment details.'},
   {text:'There’s nothing to pay, and you haven’t placed an order.',strong:true},
-  {text:'Before you commit, we’ll share the confirmed product details, batch pricing, estimated timeline and support terms.'},
+  {text:'When orders open, we’ll share the confirmed product details, batch pricing and estimated fulfilment timeline.'},
  ];
  if(coupon)blocks.push(
   {text:'A thank-you for being here early',strong:true},

@@ -118,14 +118,14 @@ test('RPC failures are redacted, release in-flight slots, and known cooldowns re
 });
 
 const script=await readFile(new URL('../integrations/google-sheets/Code.gs',import.meta.url),'utf8');
-function scriptHarness({failActivity=false,count=1,permissionType='user',sharingChanges=false,schemaVersion=3,profile='warehouse_v3',workbookProfile='warehouse_v3',legacyHeaders=false,httpStatus=200,failPage=false,invalidJson=false,networkFailure=false}={}) {
- let next=10,released=0,published=0,fetches=0,sharingChecks=0;const writes=[];
+function scriptHarness({failActivity=false,count=1,permissionType='user',sharingChanges=false,schemaVersion=3,profile='warehouse_v3',workbookProfile='warehouse_v3',legacyHeaders=false,httpStatus=200,failPage=false,invalidJson=false,networkFailure=false,alertReporting=false,reportFailure=false}={}) {
+ let next=10,released=0,published=0,fetches=0,sharingChecks=0;const writes=[],reports=[];
  let sheets=[{sheetId:1,title:'Export Status',rows:[['Field','Value'],['Last success','yesterday']]},
   {sheetId:2,title:'Orders',rows:[['old order']]},{sheetId:3,title:'Payment & Collection History',rows:[['old history']]}];
  const id=randomUUID();
  const headerMap={};
  const context={console,Date,JSON,Number,Error,Array,String,
-  PropertiesService:{getScriptProperties:()=>({getProperties:()=>({SPREADSHEET_ID:'sheet',EXPORT_URL:'https://abc.supabase.co/functions/v1/operations-export',EXPORT_SECRET:'a'.repeat(64)})})},
+  PropertiesService:{getScriptProperties:()=>({getProperties:()=>({SPREADSHEET_ID:'sheet',EXPORT_URL:'https://abc.supabase.co/functions/v1/operations-export',EXPORT_SECRET:'a'.repeat(64),OPERATIONS_ALERT_REPORTING:String(alertReporting)})})},
   LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>released++})},
   Utilities:{getUuid:()=>id,sleep:()=>{}},
   Drive:{Permissions:{list:()=>{
@@ -135,6 +135,7 @@ function scriptHarness({failActivity=false,count=1,permissionType='user',sharing
   UrlFetchApp:{fetch:(_url,opts)=>{
    fetches++;
    assert.equal(opts.followRedirects,false);const p=JSON.parse(opts.payload);
+   if(_url.endsWith('/operations-alerts/backup-status')){reports.push({payload:p,published});return {getResponseCode:()=>reportFailure?503:200};}
    if(networkFailure) throw Error('PRIVATE_CUSTOMER_SECRET');
    if(httpStatus!==200 && (!failPage || p.action==='page')) return {getResponseCode:()=>httpStatus,getContentText:()=>'{"error":"PRIVATE_CUSTOMER_SECRET"}'};
    const value=p.action==='start'?{id,captured_at:new Date().toISOString(),orders:count,activity:count,schema_version:schemaVersion,profile}:
@@ -172,7 +173,7 @@ function scriptHarness({failActivity=false,count=1,permissionType='user',sharing
   headerMap[tab.kind]=Array.from(tab.headers);
   sheets.find(s=>s.title===tab.title).rows.unshift(legacyHeaders?['Email','Phone','Address']:headerMap[tab.kind]);
  }
- return {run:()=>context.runDailyExport(),state:()=>({sheets,writes,released,published,fetches})};
+ return {run:()=>context.runDailyExport(),state:()=>({sheets,writes,released,published,fetches,reports})};
 }
 test('Sheets publishes complete tabs together, keeps prior copy and uses RAW for formula-like text',()=>{
  const h=scriptHarness();h.run();let s=h.state();assert.equal(s.published,1);assert.equal(s.released,1);
@@ -264,4 +265,16 @@ test('export failures identify safe stages and HTTP codes without exposing provi
   assert.ok(!status.includes('PRIVATE_CUSTOMER_SECRET'));
   assert.ok(!status.includes('provider private response'));
  }
+});
+
+test('opt-in backup reporting follows successful publication and cannot invalidate it',()=>{
+ const off=scriptHarness();off.run();assert.equal(off.state().reports.length,0);
+ for(const reportFailure of [false,true]){
+  const h=scriptHarness({alertReporting:true,reportFailure});h.run();const s=h.state();
+  assert.equal(s.published,1);assert.equal(s.reports.length,1);assert.equal(s.reports[0].published,1);
+  const p=s.reports[0].payload;assert.deepEqual(Object.keys(p).sort(),['attempt_at','outcome','snapshot_id']);assert.equal(p.outcome,'success');assert.ok(p.snapshot_id);
+  assert.equal(s.sheets.find(x=>x.title==='Export Status').rows[6][1],'Success');
+ }
+ const fail=scriptHarness({alertReporting:true,failActivity:true});assert.throws(fail.run,/existing successful snapshot retained/);
+ assert.equal(fail.state().reports[0].payload.outcome,'failed');assert.equal(fail.state().reports[0].payload.snapshot_id,null);assert.equal(fail.state().published,0);
 });

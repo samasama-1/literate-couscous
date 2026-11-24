@@ -2,9 +2,19 @@
 
 Updated 17 November 2026 · drafts only · no live templates, queue jobs or schedules created by this register
 
-Marcus will dictate exact emails and content later. The entries below are **draft briefs with subject starters**, not final customer copy. Their existence does not mean the sender/event is implemented. Do not paste them into an enabled workflow or send placeholders to customers.
+Marcus has now supplied full drafts for E01, E03, E04, E05 and E06a; see [the supplied order-email copy and review gates](order-email-copy-drafts-2026-11-17.md). These are retained as drafts only, not enabled sender templates. Other exact copy remains pending.
+
+Marcus will dictate remaining emails and content later. The entries below are **draft briefs with subject starters**, not final customer copy. Their existence does not mean the sender/event is implemented. Do not paste them into an enabled workflow or send placeholders to customers.
 
 Launch tracking: [website-launch-checklist.md](website-launch-checklist.md).
+
+## Cargo milestone drafts — 17 November
+
+Marcus requested packing, cargo shipped and cargo received updates with promotional sharing for opted-in recipients and neutral public batch progress for others. [Full drafts and audience rules](cargo-update-email-drafts-2026-11-17.md). These concern active paid orders; do not send unsolicited progress marketing to all campaign leads. No milestone event producer/public timeline/sender is implemented by drafting copy. They are included in the CEO walkthrough and must be approved before implementation.
+
+## Core order-email implementation follow-up — 17 November
+
+E01/E03/E04/E05/E06a supplied drafts are implemented locally behind a default-off content flag. Neutral progress is universal in deposit receipts; promotional sharing is consent-gated. See [rollout](order-customer-emails-rollout-2026-11-17.md). Missing PayNow/collection configuration blocks affected messages. No production settings, templates, schedules or sends changed; other brief entries below do not imply implemented triggers. Inbox/visual acceptance is pending.
 
 ## Existing emails requiring final review
 
@@ -45,7 +55,7 @@ Launch tracking: [website-launch-checklist.md](website-launch-checklist.md).
 - [ ] Test duplicates, stale state, missing data, bounce, deferred capacity, uncertain sends, expiry and rescheduling.
 - [ ] Record approved template version and activation approval. Keep unapproved drafts unsendable.
 
-The E02 body below is adapted from Marcus's supplied draft; the other entries remain briefs. Existing production templates were not edited or disabled. Exact collection-reminder offsets remain deferred for Marcus's later instructions.
+The E02 body below is adapted from Marcus's supplied draft; the five core order drafts are linked above, and other entries remain briefs. Existing production templates were not edited or disabled. Exact collection-reminder offsets remain deferred for Marcus's later instructions.
 
 Named-collector update: the collection-ready email now includes the owner-only authorisation form link. Collector provides full name only; staff verify original photo ID and order code. No collector phone or pickup code is collected. See [replacement guide](named-collector-rollout.md).
 

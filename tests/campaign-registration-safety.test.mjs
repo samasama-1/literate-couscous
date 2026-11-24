@@ -199,3 +199,36 @@ test('promotional email consent is enforced in SQL, versioned, and never reverse
   const replay=(await db.query('SELECT register_campaign_intent_v2($1,NULL)r',[first.input])).rows[0].r;assert.deepEqual(replay,first.result);
  }finally{await db.close();}
 });
+
+test('customer email SQL bounds enrichment, preserves grants, rechecks consent and retains send idempotency',async()=>{
+ const{db,contact,submit}=await fixture();try{
+  for(const f of ['verified_batch_capacity','batch_pricing_rules','order_operations_runtime','order_customer_emails'])await db.exec(await readFile(new URL(`../database/sql/${f}.sql`,import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../database/sql/order_customer_emails.sql',import.meta.url),'utf8'));
+  await submit();const ct=await contact();
+  const product=(await db.query("INSERT INTO products(name,image_url)VALUES('Studio-Air','/dryer.webp')RETURNING id")).rows[0].id;
+  const batch=(await db.query("INSERT INTO batches(product_id,status,target_capacity,deposit_amount,tier_1_price,tier_2_price,tier_3_price,minimum_verified_units,tier_2_start,tier_3_start)VALUES($1,'OPEN',10,59.5,119,109,99,2,3,6)RETURNING id",[product])).rows[0].id;
+  const oid=(await db.query("INSERT INTO orders(order_code,batch_id,quantity,payment_status,customer_name,customer_phone,customer_email,fulfilment_method,deposit_due_cents)VALUES('SAMA-0123456789ABCDEF',$1,1,'PENDING_PAYNOW','Buyer','80000000','buyer@example.test','delivery',5950)RETURNING id",[batch])).rows[0].id;
+  await db.query("SELECT order_operation($1,'deposit','admin@example.test',5950,'test-receipt')",[oid]);
+  await db.query("UPDATE order_integration_jobs SET status='skipped' WHERE order_id=$1 AND kind='email'AND event='order_received'",[oid]);
+  await db.exec("UPDATE order_runtime_limits SET enabled=true,minimum_gap_seconds=0 WHERE kind='email'");
+  const claims=(await db.query("SELECT * FROM claim_order_jobs_v2('email',10)")).rows;
+  const j=claims.find(j=>j.order_id===oid&&j.event==='deposit_received');assert.ok(j);
+  const args=JSON.stringify([{id:j.id,lease:j.lease_token}]);
+  const context=(await db.query('SELECT order_customer_email_contexts($1)c',[args])).rows[0].c[0];
+  assert.equal(context.email_details.can_share,true);assert.equal(context.email_details.consent_id,ct.id);assert.ok(!JSON.stringify(context).includes('reference'));assert.ok(!JSON.stringify(context).includes('address'));
+  await assert.rejects(db.query('SELECT order_customer_email_contexts($1)',[JSON.stringify(Array(11).fill({id:j.id,lease:j.lease_token}))]),/INVALID_CONTEXT_BATCH/);
+  assert.deepEqual((await db.query('SELECT order_customer_email_contexts($1)c',[JSON.stringify([{id:j.id,lease:randomUUID()}])])).rows[0].c,[]);
+  await db.query('SELECT unsubscribe_campaign_contact($1)',[ct.id]);
+  const marker=()=>db.query('SELECT begin_order_customer_email_send($1,$2,$3,$4,$5,$6)r',[j.id,j.lease_token,context.order.integration_revision,ct.id,context.email_details.consent_at,true]);
+  assert.equal((await marker()).rows[0].r,'changed');
+  const state=(await db.query('SELECT status,send_started_at FROM order_integration_jobs WHERE id=$1',[j.id])).rows[0];assert.equal(state.status,'queued');assert.equal(state.send_started_at,null);
+  await db.query("UPDATE order_integration_jobs SET available_at=now() WHERE id=$1",[j.id]);
+  const next=(await db.query("SELECT * FROM claim_order_jobs_v2('email',10)")).rows.find(x=>x.id===j.id);assert.ok(next);
+  const rebuilt=(await db.query('SELECT order_customer_email_contexts($1)c',[JSON.stringify([{id:next.id,lease:next.lease_token}])])).rows[0].c[0];assert.equal(rebuilt.email_details.can_share,false);
+  const send=()=>db.query('SELECT begin_order_customer_email_send($1,$2,$3,NULL,NULL,false)r',[next.id,next.lease_token,rebuilt.order.integration_revision]);
+  assert.equal((await send()).rows[0].r,'allowed');assert.equal((await send()).rows[0].r,'stale');
+  for(const signature of ['order_customer_email_contexts(jsonb)','begin_order_customer_email_send(uuid,uuid,bigint,uuid,timestamptz,boolean)']){
+   const acl=(await db.query("SELECT has_function_privilege('anon',$1,'EXECUTE')a,has_function_privilege('authenticated',$1,'EXECUTE')b,has_function_privilege('service_role',$1,'EXECUTE')s",[signature])).rows[0];assert.deepEqual(acl,{a:false,b:false,s:true});
+  }
+ }finally{await db.close();}
+});
