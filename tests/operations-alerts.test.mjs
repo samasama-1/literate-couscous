@@ -86,3 +86,30 @@ test('incident transitions, hourly cooldown, recovery, leases, budget and backup
  assert.equal((await evaluate()).held,true);assert.equal((await db.query("SELECT attempts FROM operations_alert_deliveries WHERE status='failed'")).rows[0].attempts,5);
  }finally{await db.close();}
 });
+
+test('signed dispatcher runs its real SQL body, deduplicates invocations and never queues the Vault secret',async()=>{
+ const db=await fixture();try{
+  await db.exec(`CREATE SCHEMA vault;CREATE SCHEMA net;CREATE SCHEMA extensions;
+   CREATE TABLE vault.decrypted_secrets(name text PRIMARY KEY,decrypted_secret text);
+   INSERT INTO vault.decrypted_secrets VALUES('operations_alert_secret',repeat('a',64));
+   CREATE FUNCTION extensions.hmac(data bytea,key bytea,type text)RETURNS bytea LANGUAGE sql AS $$SELECT decode(repeat('b',64),'hex')$$;
+   CREATE TABLE net.test_requests(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,url text,headers jsonb,body jsonb);
+   CREATE FUNCTION net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds integer)RETURNS bigint LANGUAGE sql AS $$INSERT INTO net.test_requests(url,headers,body)VALUES($1,$2,$3)RETURNING id$$;`);
+  const source=await readFile(new URL('../database/sql/operations_alert_schedule.sql',import.meta.url),'utf8');
+  const fn=source.match(/CREATE OR REPLACE FUNCTION public\.dispatch_operations_monitor\(\)[\s\S]*?REVOKE ALL ON FUNCTION public\.dispatch_operations_monitor\(\) FROM PUBLIC,anon,authenticated,service_role;/)[0];
+  await db.exec(fn);assert.equal((await db.query('SELECT dispatch_operations_monitor()id')).rows[0].id,null);
+  await db.exec("UPDATE operations_alert_controls SET enabled=true,monitor_url='https://project.supabase.co/functions/v1/operations-alerts'");
+  assert.equal((await db.query('SELECT dispatch_operations_monitor()id')).rows[0].id,1);
+  assert.equal((await db.query('SELECT dispatch_operations_monitor()id')).rows[0].id,null);
+  const requests=(await db.query('SELECT * FROM net.test_requests')).rows;assert.equal(requests.length,1);assert.ok(!JSON.stringify(requests).includes('a'.repeat(64)));assert.equal(requests[0].headers['x-monitor-signature'].length,64);
+  await db.exec('UPDATE operations_monitor_dispatch SET issued=issued-360');assert.equal((await db.query('SELECT dispatch_operations_monitor()id')).rows[0].id,2);
+  for(const role of ['anon','authenticated','service_role'])assert.equal((await db.query("SELECT has_function_privilege($1,'dispatch_operations_monitor()','EXECUTE')ok",[role])).rows[0].ok,false);
+ }finally{await db.close();}
+});
+
+test('authenticated mail-preparation diagnostics expose only fixed stages and allowlisted codes',async()=>{
+ for(const code of ['MAIL_CONFIGURATION','MAIL_REFRESH_FAILED','PRIVATE_CUSTOMER_SECRET']){
+  const handler=makeHandler({secret,enabled:true,rpc:async name=>name==='claim_operations_monitor'?{data:true}:name==='evaluate_operations_alerts'?{data:{id:randomUUID(),lease:randomUUID(),items:[item]}}:{},prepareMail:async()=>{throw Object.assign(Error('PRIVATE_PROVIDER_BODY'),{code});}});
+  const r=await handler(request());const b=await r.json();assert.equal(r.status,503);assert.equal(b.stage,'mail_preparation');assert.equal(b.code,code==='PRIVATE_CUSTOMER_SECRET'?'CHECK_REQUIRED':code);assert.ok(!JSON.stringify(b).includes('PRIVATE'));
+ }
+});

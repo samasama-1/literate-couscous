@@ -127,6 +127,13 @@ function cell_(value) {
 function rename_(sheetId,title,hidden) {
   return {updateSheetProperties:{properties:{sheetId:sheetId,title:title,hidden:hidden},fields:'title,hidden'}};
 }
+function publicationConfirmed_(id,snapshotId,staging) {
+  // A lost API response is not a reason to replay deletion/publication.
+  const current=sheets_(id);
+  if(!staging.every(tab=>current.some(s=>s.sheetId===tab.sheetId && s.title===tab.title))) return false;
+  const marker=Sheets.Spreadsheets.Values.get(id,"'Export Status'!B8").values;
+  return marker?.[0]?.[0]===snapshotId;
+}
 function statusCells_(sheetId,startRow,values) {
   return {updateCells:{range:{sheetId:sheetId,startRowIndex:startRow,endRowIndex:startRow+values.length,startColumnIndex:1,endColumnIndex:2},
     rows:values.map(value=>({values:[{userEnteredValue:typeof value==='number'?{numberValue:value}:{stringValue:String(value)}}]})),
@@ -216,12 +223,23 @@ function runDailyExport() {
       const previous=existing.find(s=>s.title===tab.title+' (previous)');
       if(previous) publish.push({deleteSheet:{sheetId:previous.sheetId}});
       const current=existing.find(s=>s.title===tab.title);
-      if(current) publish.push(rename_(current.sheetId,tab.title+' (previous)',true));
+      // Replace only after both new datasets are complete. No hidden prior copy.
+      if(current) publish.push({deleteSheet:{sheetId:current.sheetId}});
       publish.push(rename_(tab.sheetId,tab.title,false));
     }
     publish.push(statusCells_(statusId,1,[new Date().toISOString(),snapshot.captured_at,snapshot.orders,snapshot.activity,attemptAt,'Success',snapshot.id]));
+    publish.push(statusCells_(statusId,8,[
+      'Reference only. Never release stock or verify payment from this copy; the live dashboard is required.',
+      'All monetary amounts are integer SGD cents. Blank means unknown, not zero.',
+      'Daily snapshot only. Payment/readiness labels are historical observations, not handover authority. Pause handovers during an outage.',
+    ]));
     // One atomic request publishes BOTH tabs and their success marker together.
-    Sheets.Spreadsheets.batchUpdate({requests:publish},c.SPREADSHEET_ID);
+    try {
+      Sheets.Spreadsheets.batchUpdate({requests:publish},c.SPREADSHEET_ID);
+    } catch(error) {
+      // Read back both exact sheet IDs and the atomic snapshot marker. Never replay.
+      if(!publicationConfirmed_(c.SPREADSHEET_ID,snapshot.id,staging)) throw error;
+    }
     reportBackupHealth_(c,attemptAt,'success',completedSnapshotId);
   } catch(error) {
     if(c) reportBackupHealth_(c,attemptAt,'failed',null);

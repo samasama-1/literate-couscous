@@ -1,10 +1,38 @@
 # SamaSama public-launch checklist
 
-Updated 18 November 2026 · Asia/Singapore · working launch register
+Updated 24 November 2026 · Asia/Singapore · working launch register
 
 **Launch remains on hold.** This checklist records local work, owner decisions and verification still needed. It does not authorize deployment, remote SQL, customer emails, production settings or deletion. Unchecked means outstanding **or not yet verified**; it does not mean every item is absent from production. Older setup guides describe earlier versions and must not override the current security gates.
 
 Owners: **Build** = implementation/testing; **Marcus** = content, commercial/provider decisions and approval; **Admins** = day-to-day operational checks; **Joint** = controlled acceptance and release.
+
+## One-time alert test blocked at Zoho refresh — 24 November
+
+Signed Edge/Vault authentication passed. Fixed and applied a dispatcher SQL ambiguity and deployed redacted authenticated error-stage diagnostics (143 local tests/lint/diff checks passed). The genuine backup_unknown test then failed before provider send: MAIL_REFRESH_FAILED during mail_preparation. No email sent/accepted; email-budget usage zero. Retained the same known-unsent job (two preparation failures) and respected its retry cooldown. Customer email cron restored active/five-minute; shared sending and monitoring disabled; monitor cron paused; Edge flag false. Owner must verify the three Supabase Mail client/token values belong to the same dedicated Zoho Mail app before another controlled test. [Evidence/restoration record](operations-alerts-setup-2026-11-18.md#isolated-test-result-and-restored-settings--24-november-2026). Inbox delivery and alert activation remain incomplete.
+
+## Alert secrets present; activation still pending — 24 November
+
+Required Edge secret names are now all present after Marcus's setup. Corrected a Vault-name typo (`opertaions_alert_secret` → `operations_alert_secret`) using Vault's supported name-only update, preserving its value. No secret values read; matching values/Zoho credential validity are not yet proven. Edge enable flag absent/false, DB monitoring disabled, URL/expectations unset and cron paused. No emails sent or monitoring activated. Continue with controlled verification and separately approved configuration/send/activation.
+
+## Operations-alert Edge function deployed — 24 November
+
+Marcus authorized deployment. operations-alerts version 1 is deployed; its module boots and credential-free rejection probes passed. DB monitoring remains disabled, URL/expectations unset, cron paused and Edge enable flag absent/false. Supabase metadata shows the export secret exists, but the dedicated alert secret and four Zoho Mail Edge secrets are missing; matching `operations_alert_secret` is also absent from Vault. No secret values read, no sends or activation. [Deployment evidence and required private setup](operations-alerts-setup-2026-11-18.md#approved-edge-deployment--24-november-2026). Actual authenticated alert/backup reporting, inbox/recovery and independent fallback remain pending.
+
+## Latest-success-only Google script saved — 24 November
+
+Marcus authorized the update and supplied the signed-in Apps Script project. Code.gs is now saved remotely and verified after reload to exactly match the tested local latest-only/response-loss-safe revision. Manifest/scopes/services, Script Properties, sharing, diagnostics and the existing single time-based Head `runDailyExport` trigger were not changed. No export was manually run; today's 12:23:55 AM success predates this update. Verify the next scheduled export's data/status and removal of recognized previous/staging tabs before marking live acceptance complete. [Application record](operations-maintenance-rollout-2026-11-18.md#approved-google-apps-script-update--24-november-2026). Alert activation, missing cleanup schedule activation and wider launch/recovery gates remain pending.
+
+## Bounded export SQL applied with approval — 18 November
+
+Marcus authorized applying `operations_export_bounded_cleanup.sql`; it is now installed on the linked SamaSama project. Live body fingerprints, ownership, search_path/EXECUTE and unchanged pagination/export-table RLS passed read-only verification. Existing export-expiry cron was briefly paused then restored **active every 15 minutes** with its command unchanged. No one-minute cadence, additional cleanup schedule, Google change, alert activation or customer-data test was executed. [Application record and remaining rollout](operations-maintenance-rollout-2026-11-18.md#approved-sql-application--18-november-2026). Actual next scheduled cleanup success/backlog and normal export outcomes remain to be verified.
+
+## Backup/maintenance fixes prepared locally — 18 November
+
+[Rollout and remaining gates](operations-maintenance-rollout-2026-11-18.md). Export startup no longer deletes expired snapshots; scheduled deletion is bounded to 5,000 rows/20 empty headers per invocation and uses its own maintenance lock. Latest-success-only Sheets publication replaces the prior dataset atomically, removes recognized hidden previous pairs only on success, and reconciles lost publish responses by exact IDs/marker without replay. Schedule installers preserve existing jobs and create missing jobs paused. A separate version/permission-guarded activation file is prepared, not executed. Live handover remains mandatory; the export's historical clearance wording does not authorize offline release. 141 local tests, lint, TypeScript and diff checks passed. No production data, settings, schedules or Sheet changed.
+
+Read-only database inspection earlier today confirmed the current alert/email/marketing functions are installed, alert monitoring is disabled/unconfigured, the alert cron is paused, existing email/CRM crons run every five minutes and export cleanup is active every 15 minutes; runtime/collector cleanup schedules are absent. These status checks did not establish recent successful execution, provider limits, deployed flags or inbox outcomes.
+
+Outstanding: review/apply the new maintenance follow-up, approve latest-only workbook replacement, install missing paused schedules and separately approve activation; configure/deploy/activate alerts and choose external fallback; verify worker capacity, cleanup execution/backlog and restore/recovery. Historical Google revisions/copies and terminal job retention still need remediation/approved resolution handling.
 
 ## Operational alerts prepared locally — 18 November
 

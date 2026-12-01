@@ -32,21 +32,25 @@ export function makeHandler({secret,exportSecret,rpc,prepareMail,enabled=false,n
   if(!uuid.test(id)||!/^\d{10}$/.test(issued)||! /^[a-f0-9]{64}$/.test(sig)||Number(issued)<now()/1000-300||Number(issued)>now()/1000+30)return reply(401,{error:'Unauthorized'});
   try{const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['verify']);const bytes=Uint8Array.from(sig.match(/../g),h=>parseInt(h,16));if(!await crypto.subtle.verify('HMAC',k,bytes,new TextEncoder().encode(`operations-monitor:${id}:${issued}`)))return reply(401,{error:'Unauthorized'});}catch{return reply(401,{error:'Unauthorized'});}
   try{const p=await body(request);if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).length)return reply(400,{error:'Invalid request'});}catch{return reply(400,{error:'Invalid request'});}
-  let job,started=false;
+  let job,started=false,stage='evaluation';
   try{
    const claim=await rpc('claim_operations_monitor',{p_id:id,p_issued:Number(issued)});if(claim.error)return reply(503,{error:'Monitoring unavailable'});if(claim.data!==true)return reply(401,{error:'Unauthorized'});
    if(!enabled)return reply(200,{enabled:false});
    const result=await rpc('evaluate_operations_alerts',{});if(result.error)return reply(503,{error:'Monitoring unavailable'});job=result.data;
    if(!job?.id)return reply(job?.held?503:200,{enabled:job?.enabled===true,held:job?.held===true});
    if(!uuid.test(job.id)||!uuid.test(job.lease))throw Error('INVALID_JOB');
+   stage='mail_preparation';
    const message=alertMessage(job.items),send=await prepareMail();
+   stage='send_guard';
    const marker=await rpc('begin_operations_alert',{p_id:job.id,p_lease:job.lease});if(marker.error)throw Error('MARKER');if(marker.data!=='allowed')return reply(200,{deferred:true});
-   started=true;const provider=await send(message);
+   stage='provider_send';started=true;const provider=await send(message);
+   stage='record_acceptance';
    const finish=await rpc('finish_operations_alert',{p_id:job.id,p_lease:job.lease,p_outcome:'sent',p_provider:provider});if(finish.error)throw Error('FINISH');
    return reply(200,{accepted:true});
-  }catch{
+  }catch(error){
    if(job?.id&&job?.lease)try{await rpc('finish_operations_alert',{p_id:job.id,p_lease:job.lease,p_outcome:started?'review':'not_sent',p_provider:null});}catch{/* Expired sending leases become review. */}
-   return reply(503,{error:'Monitoring unavailable'});
+   const code=['MAIL_CONFIGURATION','MAIL_REFRESH_FAILED','MAIL_SEND_UNCONFIRMED','MAIL_MESSAGE_INVALID'].includes(error?.code)?error.code:'CHECK_REQUIRED';
+   return reply(503,{error:'Monitoring unavailable',stage,code});
   }
  };
 }

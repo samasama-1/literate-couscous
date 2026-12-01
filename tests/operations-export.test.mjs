@@ -52,7 +52,7 @@ test('database snapshot is immutable, idempotent, paged, expiring and inaccessib
   assert.equal((await db.query('SELECT count(*)::int AS n FROM public.operations_export_snapshots')).rows[0].n,1);
   const functions=await db.query("SELECT p.proname,p.prosecdef,p.proconfig,r.rolname FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_roles r ON r.oid=p.proowner WHERE p.proname IN ('start_operations_export','page_operations_export','cleanup_operations_exports')");
   assert.equal(functions.rows.length,3);
-  for(const f of functions.rows){assert.equal(f.rolname,'postgres');assert.equal(f.prosecdef,true);assert.deepEqual(f.proconfig,['search_path=pg_catalog, pg_temp']);}
+  for(const f of functions.rows){assert.equal(f.rolname,'postgres');assert.equal(f.prosecdef,true);assert.deepEqual(f.proconfig,f.proname==='cleanup_operations_exports'?['search_path=pg_catalog, pg_temp','lock_timeout=2s']:['search_path=pg_catalog, pg_temp']);}
   const page=async(kind,after=0,limit=250)=>(await db.query('SELECT page_operations_export($1,$2,$3,$4) AS p',[id,kind,after,limit])).rows[0].p;
   const first=await page('orders',0,1);assert.equal(first.next,1);assert.equal(first.rows[0][3],'=IMPORTXML()');
   assert.equal(first.rows[0].length,19);assert.ok(!JSON.stringify(first).includes('a'.repeat(64)));
@@ -118,7 +118,7 @@ test('RPC failures are redacted, release in-flight slots, and known cooldowns re
 });
 
 const script=await readFile(new URL('../integrations/google-sheets/Code.gs',import.meta.url),'utf8');
-function scriptHarness({failActivity=false,count=1,permissionType='user',sharingChanges=false,schemaVersion=3,profile='warehouse_v3',workbookProfile='warehouse_v3',legacyHeaders=false,httpStatus=200,failPage=false,invalidJson=false,networkFailure=false,alertReporting=false,reportFailure=false}={}) {
+function scriptHarness({failActivity=false,count=1,permissionType='user',sharingChanges=false,schemaVersion=3,profile='warehouse_v3',workbookProfile='warehouse_v3',legacyHeaders=false,httpStatus=200,failPage=false,invalidJson=false,networkFailure=false,alertReporting=false,reportFailure=false,publishFailure='',previousCopies=false}={}) {
  let next=10,released=0,published=0,fetches=0,sharingChecks=0;const writes=[],reports=[];
  let sheets=[{sheetId:1,title:'Export Status',rows:[['Field','Value'],['Last success','yesterday']]},
   {sheetId:2,title:'Orders',rows:[['old order']]},{sheetId:3,title:'Payment & Collection History',rows:[['old history']]}];
@@ -144,7 +144,7 @@ function scriptHarness({failActivity=false,count=1,permissionType='user',sharing
   }},
   Sheets:{Spreadsheets:{
    get:()=>({sheets:sheets.map(s=>({properties:{sheetId:s.sheetId,title:s.title}}))}),
-   Values:{get:(_id,range)=> range.endsWith('!B12')?{values:[[workbookProfile]]}:range.endsWith('!A1:AZ1')?{values:[sheets.find(s=>range.startsWith("'"+s.title+"'!")).rows[0]]}:{values:[['Field','Value']]},batchUpdate:(request)=>{
+   Values:{get:(_id,range)=> range.endsWith('!B8')?{values:[[sheets.find(s=>s.title==='Export Status').rows[7]?.[1]]]}:range.endsWith('!B12')?{values:[[workbookProfile]]}:range.endsWith('!A1:AZ1')?{values:[sheets.find(s=>range.startsWith("'"+s.title+"'!")).rows[0]]}:{values:[['Field','Value']]},batchUpdate:(request)=>{
     assert.equal(request.valueInputOption,'RAW');const data=request.data[0];writes.push(data);
     const [,title,row]=data.range.match(/^'(.+)'!A(\d+)$/);
     if(failActivity && title.includes('_activity_') && +row>1) throw Error('provider private response');
@@ -153,7 +153,8 @@ function scriptHarness({failActivity=false,count=1,permissionType='user',sharing
    }},
    batchUpdate:request=>{
     const copy=structuredClone(sheets),replies=[];
-    if(request.requests.some(r=>r.updateSheetProperties)) published++;
+    const publishing=request.requests.some(r=>r.updateSheetProperties);
+    if(publishing && publishFailure==='before') throw Error('PRIVATE_PUBLISH_RESPONSE');
     for(const r of request.requests){
      if(r.addSheet){const s={...r.addSheet.properties,sheetId:next++,rows:[]};copy.push(s);replies.push({addSheet:{properties:s}});}
      if(r.deleteSheet) copy.splice(copy.findIndex(s=>s.sheetId===r.deleteSheet.sheetId),1);
@@ -164,7 +165,7 @@ function scriptHarness({failActivity=false,count=1,permissionType='user',sharing
       const index=u.range.startRowIndex+i;s.rows[index]??=[''];const v=row.values[0].userEnteredValue;s.rows[index][1]=v.stringValue??v.numberValue;
      });}
     }
-    sheets=copy;return {replies};
+    sheets=copy;if(publishing){published++;if(publishFailure==='after')throw Error('PRIVATE_PUBLISH_RESPONSE');}return {replies};
    },
   }},
  };
@@ -173,17 +174,18 @@ function scriptHarness({failActivity=false,count=1,permissionType='user',sharing
   headerMap[tab.kind]=Array.from(tab.headers);
   sheets.find(s=>s.title===tab.title).rows.unshift(legacyHeaders?['Email','Phone','Address']:headerMap[tab.kind]);
  }
+ if(previousCopies)for(const tab of vm.runInContext('EXPORT_TABS',context))sheets.push({sheetId:next++,title:tab.title+' (previous)',rows:[Array.from(tab.headers),['OLDER_PRIVATE_COPY']]});
  return {run:()=>context.runDailyExport(),state:()=>({sheets,writes,released,published,fetches,reports})};
 }
-test('Sheets publishes complete tabs together, keeps prior copy and uses RAW for formula-like text',()=>{
+test('Sheets atomically replaces complete tabs, keeps latest only and uses RAW for formula-like text',()=>{
  const h=scriptHarness();h.run();let s=h.state();assert.equal(s.published,1);assert.equal(s.released,1);
  assert.equal(s.sheets.find(x=>x.title==='Orders').rows[1][3],'=IMPORTXML()');
  assert.equal(s.sheets.find(x=>x.title==='Orders').rows[1][5],2);
  assert.equal(s.sheets.find(x=>x.title==='Orders').rows[1][17],'ops@example.test');
  assert.equal(s.sheets.find(x=>x.title==='Orders').rows[1][18],'+6580000000');
- assert.equal(s.sheets.find(x=>x.title==='Orders (previous)').rows[1][0],'old order');
+ assert.ok(!s.sheets.some(x=>x.title.endsWith(' (previous)')));
  assert.equal(s.sheets.find(x=>x.title==='Export Status').rows[6][1],'Success');
- h.run();s=h.state();assert.equal(s.sheets.filter(x=>x.title==='Orders').length,1);assert.equal(s.sheets.filter(x=>x.title==='Orders (previous)').length,1);
+ h.run();s=h.state();assert.equal(s.sheets.filter(x=>x.title==='Orders').length,1);assert.equal(s.sheets.filter(x=>x.title==='Orders (previous)').length,0);
 });
 test('failed second tab leaves both live tabs and last success untouched, releases lock and redacts errors',()=>{
  const h=scriptHarness({failActivity:true});assert.throws(h.run,/existing successful snapshot retained/);
@@ -277,4 +279,17 @@ test('opt-in backup reporting follows successful publication and cannot invalida
  }
  const fail=scriptHarness({alertReporting:true,failActivity:true});assert.throws(fail.run,/existing successful snapshot retained/);
  assert.equal(fail.state().reports[0].payload.outcome,'failed');assert.equal(fail.state().reports[0].payload.snapshot_id,null);assert.equal(fail.state().published,0);
+});
+
+test('latest-only publication removes recognized previous copies only after both tabs succeed',()=>{
+ const h=scriptHarness({previousCopies:true});h.run();assert.equal(h.state().sheets.length,3);assert.ok(!JSON.stringify(h.state().sheets).includes('OLDER_PRIVATE_COPY'));
+ const fail=scriptHarness({previousCopies:true,failActivity:true});assert.throws(fail.run,/Operations export failed/);
+ assert.equal(fail.state().sheets.filter(s=>s.title.endsWith(' (previous)')).length,2);assert.equal(fail.state().sheets.find(s=>s.title==='Orders').rows[1][0],'old order');
+});
+test('ambiguous publication is reconciled by exact new IDs and marker without replay or deleting live data',()=>{
+ const committed=scriptHarness({publishFailure:'after',alertReporting:true});committed.run();const s=committed.state();
+ assert.equal(s.published,1);assert.equal(s.sheets.length,3);assert.equal(s.sheets.find(x=>x.title==='Orders').rows[1][0],'SAMA-TEST');
+ assert.equal(s.sheets.find(x=>x.title==='Export Status').rows[6][1],'Success');assert.equal(s.reports[0].payload.outcome,'success');
+ const failed=scriptHarness({publishFailure:'before',previousCopies:true});assert.throws(failed.run,/Operations export failed/);
+ assert.equal(failed.state().published,0);assert.equal(failed.state().sheets.find(x=>x.title==='Orders').rows[1][0],'old order');assert.equal(failed.state().sheets.filter(s=>s.title.endsWith(' (previous)')).length,2);
 });

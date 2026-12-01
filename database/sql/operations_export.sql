@@ -33,12 +33,29 @@ REVOKE ALL ON public.operations_export_control FROM PUBLIC,anon,authenticated,se
 
 -- Cleanup is not an Edge RPC. Only the trusted SQL scheduler/owner can run it.
 CREATE OR REPLACE FUNCTION public.cleanup_operations_exports()
-RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
-DECLARE removed integer;
+RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp SET lock_timeout='2s' AS $$
+DECLARE snap record;removed integer:=0;deleted_rows integer;remaining_rows integer:=5000;
 BEGIN
-  IF NOT pg_try_advisory_xact_lock(817430122) THEN RETURN 0; END IF;
-  DELETE FROM public.operations_export_snapshots WHERE expires_at<=statement_timestamp();
-  GET DIAGNOSTICS removed = ROW_COUNT;
+  -- A separate maintenance lock never serializes fresh exports behind cleanup.
+  IF NOT pg_try_advisory_xact_lock(817430123) THEN RETURN 0; END IF;
+  -- Index-backed bounded header selection; skip maintenance already in progress.
+  FOR snap IN SELECT id FROM public.operations_export_snapshots
+    WHERE expires_at<=statement_timestamp() ORDER BY expires_at LIMIT 20 FOR UPDATE SKIP LOCKED LOOP
+    IF remaining_rows>0 THEN
+      WITH doomed AS(
+        SELECT snapshot_id,kind,ordinal FROM public.operations_export_rows WHERE snapshot_id=snap.id
+        ORDER BY kind,ordinal LIMIT remaining_rows FOR UPDATE SKIP LOCKED
+      )DELETE FROM public.operations_export_rows r USING doomed d
+        WHERE (r.snapshot_id,r.kind,r.ordinal)=(d.snapshot_id,d.kind,d.ordinal);
+      GET DIAGNOSTICS deleted_rows=ROW_COUNT;
+      remaining_rows:=remaining_rows-deleted_rows;
+    END IF;
+    -- Header lock prevents concurrent FK inserts. Never trigger a large cascade.
+    DELETE FROM public.operations_export_snapshots s WHERE s.id=snap.id
+      AND NOT EXISTS(SELECT 1 FROM public.operations_export_rows r WHERE r.snapshot_id=s.id);
+    GET DIAGNOSTICS deleted_rows=ROW_COUNT;removed:=removed+deleted_rows;
+  END LOOP;
+  -- Preserve the existing no-argument scheduler contract: removed HEADER count.
   RETURN removed;
 END $$;
 REVOKE ALL ON FUNCTION public.cleanup_operations_exports() FROM PUBLIC,anon,authenticated,service_role;
@@ -50,11 +67,12 @@ BEGIN
   IF p_id IS NULL THEN RAISE EXCEPTION 'INVALID_EXPORT_ID'; END IF;
   -- Fail fast instead of queuing costly requests on a database connection.
   IF NOT pg_try_advisory_xact_lock(817430122) THEN RAISE EXCEPTION 'EXPORT_BUSY'; END IF;
-  DELETE FROM public.operations_export_snapshots WHERE expires_at<=statement_timestamp();
+  -- Retrieval expiry is enforced without doing maintenance on this request.
+  IF EXISTS(SELECT 1 FROM public.operations_export_snapshots WHERE id=p_id AND expires_at<=statement_timestamp()) THEN RAISE EXCEPTION 'EXPORT_EXPIRED'; END IF;
   IF EXISTS(SELECT 1 FROM public.operations_export_snapshots WHERE id=p_id AND schema_version<>3) THEN RAISE EXCEPTION 'EXPORT_SCHEMA_CHANGED'; END IF;
   IF NOT EXISTS(SELECT 1 FROM public.operations_export_snapshots WHERE id=p_id) THEN
     IF (SELECT last_started_at FROM public.operations_export_control WHERE singleton) > statement_timestamp()-interval '5 minutes' THEN RAISE EXCEPTION 'EXPORT_COOLDOWN'; END IF;
-    IF (SELECT count(*) FROM public.operations_export_snapshots)>=12 THEN RAISE EXCEPTION 'EXPORT_BUSY'; END IF;
+    IF (SELECT count(*) FROM (SELECT 1 FROM public.operations_export_snapshots WHERE expires_at>statement_timestamp() LIMIT 12) active_snapshots)>=12 THEN RAISE EXCEPTION 'EXPORT_BUSY'; END IF;
     -- Enforce the consumer's bound BEFORE materialising a customer-data copy.
     -- LIMIT bounds counting work; exports never silently truncate the dataset.
     IF (SELECT count(*) FROM (SELECT 1 FROM public.orders LIMIT 50001) q)>50000

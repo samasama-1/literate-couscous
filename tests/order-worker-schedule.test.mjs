@@ -48,6 +48,7 @@ test('scheduler starts paused, reads Vault only during dispatch, throttles calls
  for(const role of ['anon','authenticated','service_role'])assert.equal((await db.query("SELECT has_function_privilege($1,'dispatch_order_worker_v2(text)','EXECUTE')ok",[role])).rows[0].ok,false);
  // Only the missing hosted extension assertion is emulated; retain paused-job/idempotency behavior.
  await db.exec('CREATE FUNCTION cleanup_order_runtime(integer)RETURNS jsonb LANGUAGE sql AS $$SELECT \'{}\'::jsonb$$');
+ await db.exec("CREATE FUNCTION public.cleanup_named_collectors(integer)RETURNS integer LANGUAGE sql AS $$SELECT 0$$;");
  const cleanup=(await readFile(new URL('../database/sql/order_runtime_cleanup_schedule.sql',import.meta.url),'utf8')).replace(" OR NOT EXISTS(SELECT 1 FROM pg_catalog.pg_extension WHERE extname='pg_cron')",'');
  await db.exec(cleanup);await db.exec(cleanup);const maintenance=(await db.query("SELECT * FROM cron.job WHERE jobname='samasama-runtime-cleanup'")).rows;assert.equal(maintenance.length,1);assert.equal(maintenance[0].active,false);assert.match(maintenance[0].command,/cleanup_order_runtime\(500\)/);
  const namedCleanup=(await readFile(new URL('../database/sql/collection_named_cleanup_schedule.sql',import.meta.url),'utf8')).replace("OR NOT EXISTS(SELECT 1 FROM pg_catalog.pg_extension WHERE extname='pg_cron')",'');

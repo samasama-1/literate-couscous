@@ -9,7 +9,7 @@ BEGIN
  IF NOT cfg.enabled THEN RETURN NULL;END IF;
  IF cfg.monitor_url IS NULL OR cfg.monitor_url!~'^https://[a-z0-9]+[.]supabase[.]co/functions/v1/operations-alerts$'THEN RAISE EXCEPTION 'MONITOR_SETUP';END IF;
  IF NOT pg_try_advisory_xact_lock(817430132)THEN RETURN NULL;END IF;
- IF EXISTS(SELECT 1 FROM public.operations_monitor_dispatch WHERE singleton AND issued>extract(epoch FROM now())-240)THEN RETURN NULL;END IF;
+ IF EXISTS(SELECT 1 FROM public.operations_monitor_dispatch d WHERE d.singleton AND d.issued>extract(epoch FROM now())-240)THEN RETURN NULL;END IF;
  SELECT decrypted_secret INTO secret_value FROM vault.decrypted_secrets WHERE name='operations_alert_secret';
  IF secret_value IS NULL OR secret_value!~'^[a-f0-9]{64}$'THEN RAISE EXCEPTION 'MONITOR_SETUP';END IF;
  nonce:=gen_random_uuid();issued:=floor(extract(epoch FROM clock_timestamp()))::bigint;
