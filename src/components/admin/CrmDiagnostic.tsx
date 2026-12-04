@@ -1,0 +1,39 @@
+'use client';
+
+import {useState} from 'react';
+import styles from './workspace.module.css';
+
+const messages: Record<string, string> = {
+  CRM_CONNECTION_OK: 'CRM authorization and required Orders fields passed. Existing failed jobs still require review.',
+  CRM_CONFIGURATION: 'CRM configuration is incomplete or uses an unsupported region or module.',
+  CRM_AUTHORIZATION: 'Zoho rejected CRM authorization. Check the CRM client, secret and refresh token together.',
+  CRM_FIELD_CONFIGURATION: 'Zoho could not provide the required Orders fields, or a field is missing or lacks API access.',
+  CRM_CONNECTION_FAILED: 'The connection check could not complete. Check connectivity and try again later.',
+  CHECK_UNAVAILABLE: 'The check is temporarily unavailable. Wait a few minutes before trying again.',
+  INVALID_ORIGIN: 'The check was blocked. Refresh this page and try again.',
+  UNAUTHORIZED: 'Your admin session has expired. Sign in again.',
+};
+
+export default function CrmDiagnostic() {
+  const [result, setResult] = useState('');
+  const [pending, setPending] = useState(false);
+  async function run() {
+    setPending(true);
+    setResult('');
+    try {
+      const response = await fetch('/api/admin/crm-diagnostic', {method: 'POST', cache: 'no-store'});
+      const data = await response.json();
+      setResult(messages[data.result] || messages.CRM_CONNECTION_FAILED);
+    } catch {
+      setResult(messages.CRM_CONNECTION_FAILED);
+    } finally {
+      setPending(false);
+    }
+  }
+  return <section className={styles.panel}>
+    <h2>CRM connection check</h2>
+    <p>Check authorization and the Orders module fields without creating or updating CRM records.</p>
+    <button className={styles.button} disabled={pending} onClick={run}>{pending ? 'Checking…' : 'Check CRM connection'}</button>
+    {result && <p role="status">{result}</p>}
+  </section>;
+}
