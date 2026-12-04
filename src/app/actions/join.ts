@@ -1,6 +1,8 @@
 'use server';
 
+import { INTERNAL_TEST_BATCH_ID } from "@/lib/batches/public-content";
 import 'server-only';
+import {orderTierEstimates,tierPriceFields} from '@/lib/batches/pricing';
 import {discountCodeHash} from '@/lib/discounts/codes';
 import {observeOperation} from '@/lib/operations/telemetry';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
@@ -47,7 +49,7 @@ export async function joinGroupBuy(formData: {
     return { error: 'Phone number must be at least 8 digits.' };
   }
 
-  const {data:batch,error:batchError}=await supabaseAdmin.from('batches').select('product_id,deposit_amount,status,closes_at').eq('id',batchId).single();
+  const {data:batch,error:batchError}=await supabaseAdmin.from('batches').select(`product_id,deposit_amount,status,closes_at,${tierPriceFields}`).eq('id',batchId).neq('id',INTERNAL_TEST_BATCH_ID).single();
   if(batchError || !batch || batch.status!=='OPEN' || Date.parse(batch.closes_at)<=Date.now()) return {error:'This batch is no longer accepting orders.'};
   const depositCents=Math.round(Number(batch.deposit_amount)*100)*quantity;
   if(!Number.isSafeInteger(depositCents) || depositCents<0) return {error:'Batch pricing is unavailable.'};
@@ -79,6 +81,8 @@ export async function joinGroupBuy(formData: {
   return { 
     success: true, 
     orderCode: orderCode,
+    quantity,
+    tierEstimates: orderTierEstimates(batch,quantity,Number(registered.discount_cents||0),Number(registered.deposit_due_cents)),
     discountCents: Number(registered.discount_cents||0),
     depositCents: Number(registered.deposit_due_cents)
   };

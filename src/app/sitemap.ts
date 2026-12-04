@@ -1,3 +1,4 @@
+import { INTERNAL_TEST_BATCH_ID } from "@/lib/batches/public-content";
 import type { MetadataRoute } from "next";
 import { supabase } from "@/lib/supabase";
 
@@ -31,6 +32,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const { data: activeBatches } = await supabase
     .from("batch_progress_view")
     .select("batch_id, created_at")
+    .neq("batch_id", INTERNAL_TEST_BATCH_ID)
     .eq("status", "OPEN");
 
   const groupBuyPages = (activeBatches || []).map((batch) => ({

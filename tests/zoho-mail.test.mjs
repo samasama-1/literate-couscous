@@ -171,3 +171,14 @@ test('campaign adapter keeps sending off until configured and persists Zoho prov
 test('provider budget deferral queues a known-unsent confirmation without making a send POST',async()=>{
  const h=deliveryHarness({markerDeferred:true});assert.equal(await h.run(),'queued');assert.equal(h.stats().sends,0);assert.equal(h.current().status,'queued');assert.equal(h.current().metadata._mail_outcome,'not_sent');
 });
+
+test('Mail refresh diagnostics allowlist OAuth reasons and redact provider descriptions and tokens',async()=>{
+ for(const [error,code]of [['invalid_client','MAIL_REFRESH_INVALID_CLIENT'],['invalid_client_secret','MAIL_REFRESH_INVALID_CLIENT_SECRET'],['invalid_code','MAIL_REFRESH_INVALID_TOKEN'],['invalid_grant','MAIL_REFRESH_INVALID_TOKEN'],['invalid_scope','MAIL_REFRESH_INVALID_SCOPE'],['access_denied','MAIL_REFRESH_ACCESS_DENIED'],['PRIVATE_UNEXPECTED_REASON','MAIL_REFRESH_FAILED']]){
+  for(const status of [200,400]){
+   const q=queue([json({error,error_description:'PRIVATE_DESCRIPTION',access_token:'PRIVATE_ACCESS'},status)]);
+   // Known OAuth errors must win even if a provider erroneously returns a token too.
+   await assert.rejects(prepareZohoMail(config,q.request),e=>e.message===code&&!e.message.includes('PRIVATE'));
+   assert.equal(q.calls.length,1);
+  }
+ }
+});

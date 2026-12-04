@@ -1,3 +1,4 @@
+import PublicPageIntro from "@/components/PublicPageIntro";
 import Link from "next/link";
 import type { Metadata } from "next";
 
@@ -30,17 +31,17 @@ const steps = [
   {
     number: "03",
     title: "We verify demand",
-    description: "We count verified deposits and share batch progress clearly as more buyers join.",
+    description: "Each unit counts once we verify its deposit. The batch page shows the minimum units needed and the unit count for each price tier.",
   },
   {
     number: "04",
     title: "Batch closes and final price is locked",
-    description: "When the batch reaches its target or deadline, we confirm the best achieved price with the supplier.",
+    description: "Reaching the minimum lets our team approve the batch. When the batch closes, we confirm the final price using its verified unit count.",
   },
   {
     number: "05",
-    title: "Pay balance",
-    description: "You receive the final price and pay the remaining balance to confirm your order.",
+    title: "Check your final balance",
+    description: "Collecting in person? Pay the balance at the desk. For delivery, we email a balance request with the confirmed delivery fee. We verify receipt before handover or dispatch.",
   },
   {
     number: "06",
@@ -53,33 +54,6 @@ export default function HowItWorksPage() {
   return (
     <div style={{ background: "var(--color-bg)", minHeight: "100vh" }}>
       <style>{`
-        .how-hero {
-          background:
-            radial-gradient(circle at 50% 0%, rgba(226, 220, 208, 0.6), transparent 38%),
-            var(--color-surface);
-          border-bottom: 1px solid var(--color-border);
-          padding: clamp(4rem, 9vw, 7.5rem) 0;
-        }
-
-        .how-hero-inner {
-          max-width: 760px;
-          margin: 0 auto;
-          text-align: center;
-        }
-
-        .how-hero h1 {
-          font-size: clamp(2.35rem, 5vw, 4rem);
-          font-weight: 500;
-          letter-spacing: -0.015em;
-          margin-bottom: 1rem;
-        }
-
-        .how-hero p {
-          font-size: var(--text-md);
-          line-height: 1.75;
-          color: var(--color-primary-muted);
-        }
-
         .steps-section {
           padding: clamp(4.5rem, 8vw, 7rem) 0;
         }
@@ -183,14 +157,9 @@ export default function HowItWorksPage() {
         }
       `}</style>
 
-      <section className="how-hero">
-        <div className="container-site">
-          <div className="how-hero-inner">
-            <h1>How It Works</h1>
-            <p>Group buying made simple, transparent, and fair.</p>
-          </div>
-        </div>
-      </section>
+      <PublicPageIntro eyebrow="Buying together" title="How It Works">
+        <p>Group buying made simple, transparent, and fair.</p>
+      </PublicPageIntro>
 
       <section className="steps-section">
         <div className="container-site">
@@ -211,7 +180,7 @@ export default function HowItWorksPage() {
           <div className="deposit-note">
             <h2>Why deposits?</h2>
             <p>
-              Deposits help us confirm real demand with suppliers, so we can negotiate the best possible price for everyone in the batch. If a batch does not reach its target, your deposit is fully refunded.
+              Deposits help us confirm real demand with suppliers, so we can negotiate the best possible price for everyone in the batch. If the batch misses its minimum, we refund your deposit to your original payment method within 10 business days of confirming the batch will not proceed.
             </p>
           </div>
         </div>

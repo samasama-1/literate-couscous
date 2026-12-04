@@ -1,6 +1,5 @@
-"use client";
-
 import Link from "next/link";
+import {SUPPORT_WHATSAPP,SUPPORT_WHATSAPP_URL} from "@/lib/site-settings";
 
 const footerLinks = {
   Shop: [
@@ -38,38 +37,6 @@ export default function Footer() {
         }
         .footer-link:hover { color: var(--color-primary); }
 
-        .newsletter-input {
-          font-family: var(--font-body);
-          font-size: var(--text-sm);
-          padding: 0.625rem 1rem;
-          border-radius: var(--radius-lg);
-          border: 1px solid var(--color-border);
-          background-color: rgba(255, 255, 255, 0.72);
-          color: var(--color-text);
-          outline: none;
-          width: 100%;
-          transition: border-color var(--transition-base);
-        }
-
-        .newsletter-input:focus {
-          border-color: var(--color-primary);
-        }
-
-        .newsletter-btn {
-          padding: 0.625rem 1rem;
-          border-radius: var(--radius-lg);
-          background-color: var(--color-primary);
-          color: white;
-          border: none;
-          cursor: pointer;
-          font-weight: bold;
-          transition: background-color var(--transition-base);
-        }
-
-        .newsletter-btn:hover {
-          background-color: var(--color-accent-dark);
-        }
-
         @media (min-width: 768px) {
           .footer-grid { grid-template-columns: 1.35fr 0.75fr 0.75fr 1fr !important; }
         }
@@ -93,7 +60,8 @@ export default function Footer() {
               }}>
                 SamaSama
               </span>
-            </div>
+              <a href={SUPPORT_WHATSAPP_URL} className="footer-link" target="_blank" rel="noopener noreferrer" style={{marginTop:16,display:"block"}}>WhatsApp {SUPPORT_WHATSAPP}</a>
+          </div>
 
             <p style={{ fontSize: "var(--text-sm)", color: "var(--color-primary-muted)", lineHeight: 1.6, marginBottom: "1.5rem" }}>
               Useful home appliances, sourced carefully and brought in through transparent group buys for Singapore homes.
@@ -124,27 +92,6 @@ export default function Footer() {
             </div>
           ))}
 
-          {/* Newsletter Column */}
-          <div>
-            <p style={{
-              fontFamily: "var(--font-body)",
-              fontSize: "var(--text-xs)", 
-              fontWeight: 600, 
-              letterSpacing: "0.08em",
-              textTransform: "uppercase", 
-              color: "var(--color-text)", 
-              marginBottom: "1.25rem",
-            }}>
-              Newsletter
-            </p>
-            <p style={{ fontSize: "var(--text-sm)", color: "var(--color-primary-muted)", marginBottom: "1rem" }}>
-              Get notified when new batches open.
-            </p>
-            <form style={{ display: "flex", gap: "0.5rem" }} onSubmit={(e) => e.preventDefault()}>
-              <input type="email" placeholder="Email Address" className="newsletter-input" required />
-              <button type="submit" className="newsletter-btn">→</button>
-            </form>
-          </div>
         </div>
       </div>
 

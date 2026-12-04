@@ -2,6 +2,12 @@
 
 18 November 2026 · prepared locally only. No SQL, schedules, Edge deployment, Apps Script changes, settings, customer/admin messages or provider-account actions were applied remotely.
 
+## Production verification on 3 December 2026
+
+The deployed Edge function handles empty acknowledgements for alert completion and backup reporting. Google Apps Script reported a successful publication at 16:35 Singapore time. The workbook and Supabase agreed on the snapshot capture time, five orders and sixteen activity rows.
+
+At 16:40 Singapore time, the first scheduled order email and CRM workers after activation both returned HTTP 200 with zero jobs processed. The five-minute monitor evaluated both channels, cleared the earlier missing-backup incident and recorded Zoho acceptance of the recovery email to hello@samasama.sg. No active incidents remained. Campaign retries were excluded from activation.
+
 ## Implemented rules
 
 All messages go only to hello@samasama.sg, grouped in one summary per monitor pass. New open incidents notify once; while unresolved they remind after one hour; cleared incidents previously notified generate a recovery notice. At most ten fixed incident categories; no customer identifiers, private links, headers, raw query/provider errors or credentials in alerts. Admins review `/admin/operations`, acknowledge ownership there and resolve the underlying condition. Acknowledgement does not mark a problem fixed or stop hourly reminders.
@@ -122,3 +128,69 @@ Final metadata confirms: delivery queued with two preparation failures, started_
 Owner action: verify Supabase ZOHO_MAIL_CLIENT_ID and ZOHO_MAIL_CLIENT_SECRET against the existing dedicated Mail application, and obtain/re-save a ZOHO_MAIL_REFRESH_TOKEN issued for that SAME client and Singapore Mail account using the existing admin Mail authorization flow. Do not use CRM credentials, regenerate the working client secret, expose values in chat/logs, or change working Vercel credentials merely to troubleshoot this separate Edge configuration. A successful website authorization does not validate a different client secret/token saved in Supabase. After correction, perform another explicitly controlled check; provider acceptance and inbox receipt remain unverified launch gates.
 
 Local validation for the dispatcher fix plus diagnostics: **143 tests passed, lint and diff checks passed**. No Git commit/push performed.
+
+## Authentication-only diagnosis — 1 December 2026
+
+Marcus confirmed the copied credentials match. Implemented and deployed a narrowly scoped `/operations-alerts/credentials-check` operation to diagnose the existing failure without sending mail: a distinct `operations-credentials:<nonce>:<issued>` HMAC channel, existing TTL/body bounds and atomic one-use nonce claim are mandatory. A monitor signature cannot authorize this operation, nor vice versa. It calls only Mail OAuth preparation and discards the returned sender closure; it does not evaluate/claim email jobs, invoke a send marker, consume email budget or call the messages API. It is usable with monitoring disabled. Trusted manual dispatch respects the existing four-minute nonce cooldown; no anonymous diagnostic, secret-export capability or provider description is exposed.
+
+The existing pure Mail transport now maps only documented fixed OAuth reasons to allowlisted MailError codes; arbitrary errors, descriptions, tokens and bodies remain redacted. Known OAuth errors are rejected even on a malformed HTTP 200 response containing an access token. No Vercel deployment or website credential changes were made.
+
+One signed auth-only request (23686) returned HTTP 503, `MAIL_REFRESH_INVALID_CLIENT_SECRET`, mapped from Zoho's `invalid_client_secret`. Transport did not time out; this is a specific provider rejection, not merely the previous generic refresh failure. Zoho documents this as a missing/invalid client_secret. It does not prove the refresh token or other settings are valid, since those may be checked only after the secret is accepted. Re-enter only Supabase ZOHO_MAIL_CLIENT_SECRET from the existing dedicated Mail client's Client Secret tab, without quotes/whitespace. Do not regenerate that client's secret or change working Vercel/CRM credentials. Never send the value in chat.
+
+Postcheck confirmed monitor controls disabled, shared email sending disabled, monitor cron paused and the retained alert still at two preparation failures with no provider send started. No email was sent, no customer jobs were changed and no secret value/token/signature/provider body was printed. The diagnostic consumed only its own single-use nonce and one OAuth request. **145 local tests, lint, TypeScript and diff checks passed**; tests had outbound network blocked. No Git commit/push performed.
+
+Provider reference: https://www.zoho.com/developer/oauth/web-server-apps/refresh-access-token.html
+
+### Repeat authentication check — 1 December 2026
+
+At Marcus's request, repeated the one-use authentication-only check (request 23701). It again returned MAIL_REFRESH_INVALID_CLIENT_SECRET, no transport timeout/error and no mail send. Supabase secret metadata reports ZOHO_MAIL_CLIENT_SECRET last updated 24 November 2026 07:02:37.859 UTC (15:02:37.859 Singapore). No newer update is visible; metadata alone cannot establish whether an identical value was resaved. Correction: the digest comparison in this check used an absent metadata field and did not establish whether these values were duplicated; see the Client ID comparison erratum below. Ask the owner to verify replacement/save of the correct Supabase Mail-secret entry in this project, preserving Vercel/CRM settings. The diagnostic did not change flags, worker schedules or the queued alert.
+
+### Latest repeat check — 1 December 2026
+
+Signed auth-only request 23712 again returned MAIL_REFRESH_INVALID_CLIENT_SECRET with no timeout/transport error and no send. Supabase now reports ZOHO_MAIL_CLIENT_SECRET updated at 09:32:18.923 UTC (17:32:18.923 Singapore) today, but the initial claim that its fingerprint was unchanged was based on the wrong metadata field and is withdrawn; see the Client ID comparison erratum below. Next private owner check should verify/re-enter BOTH the Mail client ID and current client secret from the same dedicated Zoho Mail application; do not regenerate credentials or change Vercel/CRM/refresh token yet. No secret values or digests displayed.
+
+### Check after copying from Zoho API Console — 1 December 2026
+
+Auth-only request 23743 again returned MAIL_REFRESH_INVALID_CLIENT_SECRET with no timeout/transport error. No emails/worker activation or further code deployment performed. Stop repeating the same copy instruction: inspect the existing Mail application's Settings/Multi DC configuration. The Edge is pinned to accounts.zoho.sg/mail.zoho.sg. Zoho documents that client IDs can be shared across data centers while client secrets can differ, and recommends Show Code for the target region when separate secrets are enabled. This is a plausible cause, NOT confirmed for Marcus's app. Do not enable every DC, switch to shared credentials, regenerate a secret or change the server region blindly. Ask the owner to inspect Singapore enablement/shared-versus-separate credential mode with values hidden, and use the existing Singapore-specific secret if applicable. Clipped/copied formatting remains unverified, not ruled out. References: https://www.zoho.com/developer/oauth/multi-dc-support.html and https://help.zoho.com/portal/en/kb/accounts/manage-your-zoho-account/articles/data-center-for-zoho-account .
+
+### Singapore-secret check — 1 December 2026
+
+After Marcus reported using the Singapore-specific secret, signed auth-only request 23748 returned MAIL_REFRESH_INVALID_TOKEN instead of INVALID_CLIENT_SECRET; no timeout/transport error. The client-secret rejection is no longer the reported blocker, but full credentials are not validated: refresh token is now rejected (allowlisted invalid_code/invalid_grant mapping). Next owner step is a fresh Singapore Mail authorization for the same client and hello@samasama.sg, then privately save the returned Mail refresh token/account ID in Supabase. Do not use CRM tokens or request sharing of callback values. If the existing website authorization callback fails, inspect its safe error before changing Vercel credentials; do not assume its configuration matches the newly corrected Edge secret. No mail sent, no worker/budget activation or job retry/reset.
+
+### Refresh-token recheck — 1 December 2026
+
+Auth-only request 23749 returned MAIL_REFRESH_INVALID_TOKEN, no timeout/transport error. Respected the four-minute diagnostic cooldown (initial attempt rolled back, waited, then issued once); no email sent or settings enabled. Supabase token metadata shows a save at 10:57:18.967 UTC (18:57:18.967 Singapore) but the initial fingerprint comparison was invalid and its unchanged-value claim is withdrawn; see the Client ID comparison erratum below. Asked Marcus whether the website authorization completed and the specifically named ZOHO_MAIL_REFRESH_TOKEN was copied, versus an API Console grant code/access token or callback error. Do not infer that a newly issued token was installed from a save timestamp alone. Await that clarification before another credential change; no token values requested or printed.
+
+## Verified website/Edge Client ID mismatch and metadata erratum — 1 December 2026
+
+Marcus confirmed copying the specifically named Mail refresh token and signed into the inspection browser's admin session. Navigated only to the existing Mail authorize route, then inspected the original OAuth URL nested in Zoho's sign-in serviceurl. No Zoho consent was approved, authorization code/token generated or email sent. The website uses accounts.zoho.sg, the expected Mail scopes, and a Client ID ending **04V5677O** (letter O).
+
+Compared SHA-256 of that public OAuth Client ID with current Supabase secret metadata. The CLI exposes the SHA-256 fingerprint in a field called **value**, not **digest**. Independently confirmed that representation by matching the known false Edge flag's SHA-256. The website and Edge Client ID fingerprints **do not match**. This proves the configured byte strings differ; a different application or copied formatting can account for it. A token generated by the website must be used with its matching Client ID and region-specific secret. Owner should find the Zoho application with Client ID ending 04V5677O and privately align BOTH Edge ZOHO_MAIL_CLIENT_ID and its Singapore secret to that application, preserving the website-issued refresh token for now. No Vercel changes or client-secret regeneration.
+
+**Erratum:** earlier unchanged-secret/token fingerprint claims were invalid because they read the nonexistent digest field (None compared with None). They must not be used to conclude Marcus failed to save an update. Correct comparison of the retained earlier/current metadata shows the Mail client-secret and refresh-token fingerprints DID change; the Mail Client ID did not. The user was informed of this error. Earlier provider rejection/status/timestamp evidence remains valid. No raw secret values, hashes, OAuth state or token-bearing URLs were printed. No settings changed in this comparison.
+
+### Alignment recheck — 1 December 2026
+
+Auth-only request 23758 still returned MAIL_REFRESH_INVALID_TOKEN; no send/activation. Correct SHA-256 comparison (CLI value field, confirmed against known false flag) still shows Supabase's configured Mail Client ID differs from the website's. The Supabase entry was saved at 11:14:31.268 UTC (19:14:31.268 Singapore), but its correctly read fingerprint did not change since the previous comparison. Retrieved only the public Client ID from the already-observed website OAuth redirect to eliminate transcription ambiguity: `1000.RB1FZSA5NKCZ0SZKZ947U904V5677O`. This is a public OAuth identifier, not a client secret; no secret values were displayed or changed. Owner must use that exact ID plus its own application's Singapore secret; do not mix the current other client ID with the website-issued token.
+
+### Client ID aligned; matching secret still needed — 1 December 2026
+
+After Marcus's update, correct digest comparison now confirms Supabase ZOHO_MAIL_CLIENT_ID matches the public Client ID used by the website. Respected the remaining diagnostic cooldown before request 23759. Provider result changed to MAIL_REFRESH_INVALID_CLIENT_SECRET, with no timeout/transport error. The secret previously accepted with the OTHER client cannot be assumed valid for the newly aligned client. Owner must copy the existing Singapore-region secret specifically from client `1000.RB1FZSA5NKCZ0SZKZ947U904V5677O` and privately replace only Supabase ZOHO_MAIL_CLIENT_SECRET. Keep the now-correct client ID and current website-issued token, pending revalidation. No email sent, flags/budgets/workers unchanged; do not regenerate credentials or alter Vercel.
+
+
+## Controlled provider test — 1 December 2026
+
+After the owner replaced the Mail credentials in Edge Function Secrets (rather than Vault), the signed authentication-only request 23792 returned HTTP 200, credentials_valid=true. The owner then approved one real alert email to hello@samasama.sg. Read-only isolation checks found no queued/processing order email and two legacy campaign rows that were not eligible for the current registration worker; those rows were untouched.
+
+Respected the diagnostic dispatch cooldown. Temporarily paused the existing customer-email cron, enabled the existing shared email budget without changing its limits/reserves, enabled the alert controls/Edge flag and performed exactly one signed dispatch (request 23795). The existing known-unsent alert 6379f63f-8500-4665-b5ec-0ab2679e00ad is now sent with a provider ID and finished_at 2026-12-01 12:32:07 UTC (20:32 Singapore). Its content was the genuine backup_unknown incident; this indicates missing backup-health reporting, not proof the export failed. No retry was performed. Inbox receipt remains for the owner to confirm.
+
+The HTTP caller reported 503 / CHECK_REQUIRED at record_acceptance even though the acceptance transaction committed and the provider ID was saved. The current Edge RPC adapter always calls r.json() on successful responses, including void-returning finish_operations_alert. Empty successful responses can therefore produce a false RPC failure. Correct and locally test this response handling before enabling recurring monitoring; do not resend this accepted alert.
+
+Finally restored operations_alert_controls.enabled=false, prior monitor_url=NULL and started_at, shared email budget disabled, customer email cron active and monitoring cron paused; Edge OPERATIONS_ALERTS_ENABLED explicitly reset false. No SQL function/migration, customer/order record, CRM setting, Vercel setting or Google Sheet was changed by this test. Sending audit/budget records were retained.
+
+
+## Post-receipt process review — 1 December 2026
+
+Marcus confirmed inbox receipt of the approved test alert. A local-only RPC adapter correction now accepts successful empty responses for the two known void RPCs (`finish_operations_alert` and `record_operations_backup`), preserving explicit authorization/send guards, redaction, timeouts and no automatic retries. Both operations previously risked false failure responses after committed success. Added transport-level and handler-integration regression coverage; 148 network-isolated local tests, lint, TypeScript and diff checks passed. No further production changes or email sends were made. The fix is not deployed.
+
+See `reviews/operations-process-review-2026-12-01.md` for live read-only findings: disabled runtime gates despite active worker crons, monitoring still off, missing backup-health reporting, two ineligible legacy campaign jobs, the five-minute/one-claim order-email throughput ceiling and maintenance follow-ups. Current Google execution/workbook state could not be independently inspected because browser access was unavailable.

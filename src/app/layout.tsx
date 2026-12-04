@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./public-visuals.css";
+import PublicVisualFrame from "@/components/PublicVisualFrame";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import SiteChrome from "@/components/SiteChrome";
@@ -57,9 +59,11 @@ export default function RootLayout({
   return (
     <html lang="en-SG">
       <body>
+        <PublicVisualFrame>
         <SiteChrome><Header /></SiteChrome>
         <main style={{ flex: 1 }}>{children}</main>
         <SiteChrome><Footer /></SiteChrome>
+        </PublicVisualFrame>
       </body>
     </html>
   );

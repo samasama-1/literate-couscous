@@ -1,10 +1,57 @@
 # SamaSama public-launch checklist
 
-Updated 24 November 2026 · Asia/Singapore · working launch register
+## Current release view — 3 December 2026
+
+This section is the current action list; dated preparation/history below is retained as evidence, not a claim that every old checkbox is still outstanding.
+
+### Ready locally, not deployed
+
+Approved public visual system is integrated into the real shared layout, campaign, information, policy and support pages. Approved per-unit delivery fees, WhatsApp contact, supplied QR and PayNow recipient are wired into product details, checkout, order emails, admin final quotes and private balance instructions. Deposit and balance screens now reuse the actual payment panel shown in the review preview. Admins still confirm final quotes and verify actual credited funds; no automatic handover/payment confirmation was introduced. No SQL migration is required for these presentation/payment-instruction changes.
+
+### Before opening interest registration
+
+| Action | Build work | Marcus / CEO input or approval |
+| --- | --- | --- |
+| Release the verified Next.js security update | Patched locally from 16.4.0 to 16.4.6. Refreshed the affected ESLint dependencies. The full npm audit returned zero findings. A clean install, the default Turbopack production build, lint and all 153 offline tests passed. Seven local production-route checks covered the homepage gate, public pages, anonymous admin access, the private design preview and the original PayNow QR. | Review and deploy the dependency manifest and lockfile to Vercel with the coming-soon setting retained. Confirm the deployed build uses 16.4.6. |
+| Review public copy during private testing | Local copy now distinguishes free interest registration, verified deposits, balance at collection and delivery balance requests. Removed both newsletter forms. Homepage tiers use configured verified-unit bands. The identified internal batch is excluded from listings, sitemap, details and checkout. | Review the homepage, FAQ and collection/refund terms using previews. All campaigns are intended to be private during testing. Use Draft and the admin “Preview saved page” link. Choose a campaign and approve its public URL only at launch. |
+| Keep paid buying closed until ready | Verify real checkout routes cannot accept public paid-order traffic before the buying release | Approve interest-first opening; do not assume homepage Coming Soon is access control for other URLs |
+| Review launch throughput | Order email and CRM workers run every five minutes. The current order-email worker can claim about twelve jobs per hour. | Confirm provider upgrades and size throughput against the expected peak before launch. |
+| Prove registration and recovery | Test registration, confirmation with personal code, CRM/admin record, duplicate submissions and unsubscribe with a controlled address. The restricted Google backup now reports its publication result to Supabase. | Approve the test address and review the actual email and reply destination. |
+
+**Production operations, 3 December.** Both order runtime gates and the five-minute admin monitor were enabled after checking the queues. The alert destination is hello@samasama.sg. The daily Google backup succeeded at 00:24 Singapore time. A fresh run at 16:35 published five orders and sixteen activity rows, and the Supabase health record matched the published snapshot. At 16:40 both scheduled order workers returned HTTP 200 with empty queues. The monitor cleared the previous missing-backup incident, and Zoho accepted the recovery alert. All three campaigns stay in Draft. The campaign retry worker is outside this rollout. Two older unattempted campaign confirmation records remain for separate review.
+
+### Additional requirements before accepting paid orders
+
+- **Marcus/CEO:** supply final collection address, opening/appointment hours and booking procedure; approve final product specifications, electrical/safety readiness, attachments, warranty/support and batch fulfilment estimates. Existing approved pricing/deposits/thresholds do not need to be supplied again.
+- **Marcus:** select the delivery vendor and available scheduling windows; confirm the vendor's failed-delivery/redelivery terms and evidence of completion. Approved per-unit fees and the explicit-permission rule for unattended delivery are already recorded.
+- **Build + admins:** align any existing Vercel `PAYNOW_UEN`, `PAYNOW_PAYEE_NAME` and `PAYNOW_QR_IMAGE` overrides with the approved instructions; confirm the bank-resolved recipient and bill references. Do not change Mail/CRM secrets for this step.
+- **Build + admins:** complete the controlled order → verified deposit → final quote → delivery balance or on-site balance → verified payment → identity/authorised collector → single handover/delivery journey. Check duplicate clicks, stale/replaced links, concurrent staff actions, refunds and CRM/backup reconciliation.
+- **Build + management:** approve the revised storage-fee/deadline/cancellation copy and implement/test usable notices, bounces/holds/reminders before allowing fee accrual. Keep charging disabled if this work is deferred; do not promise unimplemented automatic reminder behavior.
+- **Build + admins:** finish approved bounded runtime/collector cleanup and resolved-job retention handling, historic Sheet/revision access review, private-link log redaction and outage/restore checks. Backups help reconciliation and do not authorise offline goods release.
+- **Joint final release:** review the final diff, approve deployment/configuration and controlled checks, then explicitly approve removing the coming-soon homepage redirect. CEO admin access and assigned daily duties are already confirmed.
+
+
+Updated 1 December 2026 · Asia/Singapore · working launch register
 
 **Launch remains on hold.** This checklist records local work, owner decisions and verification still needed. It does not authorize deployment, remote SQL, customer emails, production settings or deletion. Unchecked means outstanding **or not yet verified**; it does not mean every item is absent from production. Older setup guides describe earlier versions and must not override the current security gates.
 
 Owners: **Build** = implementation/testing; **Marcus** = content, commercial/provider decisions and approval; **Admins** = day-to-day operational checks; **Joint** = controlled acceptance and release.
+
+## Mail Client ID aligned; client secret still rejected — 1 December
+
+Verified Edge Client ID now matches the website's after Marcus updated it. Auth-only result is now MAIL_REFRESH_INVALID_CLIENT_SECRET. Copy the Singapore secret from that SAME application (Client ID ending 04V5677O) into Supabase Mail secret; retain corrected ID/token for now. No email sent or monitor activation. This supersedes the unresolved Client ID mismatch below; full authentication/inbox tests remain pending.
+
+## Website/Edge Mail Client IDs differ — 1 December
+
+Verified via the protected website OAuth redirect and current Supabase metadata that their configured Client IDs do not match exactly. Website's ID ends 04V5677O. Owner must align Supabase Mail client ID + Singapore-specific secret with that existing website application; retain the website-issued refresh token initially. No consent approved, tokens generated or emails sent during comparison. Corrected earlier fingerprint-reading error: secret/token values did change; earlier unchanged-value claims were not reliable. [Verified comparison and erratum](operations-alerts-setup-2026-11-18.md#verified-websiteedge-client-id-mismatch-and-metadata-erratum--1-december-2026). Monitoring/sending remain off.
+
+## Singapore secret advances authentication; Mail token still rejected — 1 December
+
+After Marcus supplied the Singapore-specific client secret, the auth-only result changed from INVALID_CLIENT_SECRET to MAIL_REFRESH_INVALID_TOKEN. Full Mail authentication and inbox sending remain unverified. Next: fresh Singapore Mail authorization for the same application/mailbox and private Supabase token/account-ID update. Monitoring/sending stay disabled; no email sent or alert-job retry performed.
+
+## Alert authentication failure pinpointed — 1 December
+
+Deployed a separately signed, one-use authentication-only diagnostic that cannot send mail or claim an alert. Zoho returned invalid_client_secret, surfaced as the fixed MAIL_REFRESH_INVALID_CLIENT_SECRET code. Owner must re-enter Supabase ZOHO_MAIL_CLIENT_SECRET from the existing Mail application's current secret, preserving Vercel/CRM settings and not regenerating the working client secret. Other credentials are not yet validated by this rejection. Monitoring/sending remain disabled, monitor cron paused and the same alert remains unsent at two preparation failures. No email sent. 145 local tests/lint/TypeScript/diff checks passed. [Diagnosis record](operations-alerts-setup-2026-11-18.md#authentication-only-diagnosis--1-december-2026).
 
 ## One-time alert test blocked at Zoho refresh — 24 November
 
@@ -229,10 +276,10 @@ Done when: the security review's mandatory cases have fail-closed regression tes
 
 - [ ] Implement indexed, bounded collector cleanup using the confirmed later-of-two-dates rule, active-order protection and approved legal/dispute holds. Revoke credentials promptly on use/revocation/expiry without deleting financial evidence.
 - [ ] Implement/administer explicit resolution or cancellation of failed email jobs. Decide a terminal payload-cleanup grace period; preserve minimal delivery/idempotency/audit records. Do not delete unresolved uncertainty or active payment access material.
-- [ ] **Update Apps Script retention:** current `integrations/google-sheets/Code.gs` retains hidden previous tabs. Prepare the reviewed change to keep only the latest successful published dataset, with atomic publication of both data tabs/status and safe handling of ambiguous responses. Do not remove the last good copy before replacement validates.
+- [x] **Apps Script latest-success retention implementation:** updated the live Code.gs on 24 November with atomic latest-success-only publication and ambiguous-response reconciliation. Next successful execution/workbook verification and historical-copy remediation remain open below.
 - [ ] Review already-existing hidden previous tabs, abandoned staging tabs, workbook sharing and spreadsheet revision history. Present any required production cleanup for explicit approval; the latest-only policy is not permission to silently delete historical production data.
 - [ ] Keep workbook access restricted to approved operational users; confirm authorized admins can find and open it. Verify daily trigger success, capture time and stale-backup warning.
-- [ ] Replace unbounded expired-snapshot cascade cleanup in `operations_export.sql` with reviewed bounded maintenance. Preserve two-hour retrieval expiry, snapshot immutability, authentication, cooldown, pagination and RLS.
+- [x] Bounded export expiry migration applied on 18 November; existing fifteen-minute cleanup remains active. Two-hour retrieval expiry, authentication, cooldown, pagination and RLS preserved. Execution/backlog and recovery verification remain separate checks.
 - [ ] Remove misleading warehouse release-clearance labels or prepare a coordinated export version with minimal storage-clearance information. Update SQL/Edge/Apps Script mappings and tests together; do not add credentials, pickup codes, collector contact or bank references to Sheets.
 - [ ] Document outage procedure: Sheets helps locate/reconcile records; it does not authorize release when live payment/storage/authorization/duplicate-handover checks are unavailable.
 - [ ] Verify private-link and payload redaction in actual hosting/CDN/observability/mail integrations using synthetic staging canaries. Application no-referrer headers alone do not prove infrastructure logs are safe.
@@ -248,7 +295,9 @@ Done when: retention is bounded and approved, the last successful emergency copy
 - [ ] Confirm secure admin authentication/session controls and permissions for financial adjustments and releases. Avoid shared credentials; consider stronger authentication for sensitive actions.
 - [ ] Enable reviewed Operations health only after its SQL/runtime prerequisites and tests pass. Report backlog, oldest due job, failures/review, latency and missing worker heartbeats; include campaign-confirmation work too.
 - [x] Marcus confirms daily operational responsibilities are assigned internally (18 November). Alert inbox agreed: hello@samasama.sg.
-- [ ] Configure protected alerts, verify delivery to that inbox and test the assigned admin acknowledgement/escalation process.
+- [x] Controlled protected alert delivered to hello@samasama.sg and inbox receipt confirmed on 1 December.
+- [x] Deploy the empty-response fix, activate the order worker gates and enable five-minute admin monitoring and backup reporting (3 December).
+- [ ] Verify admin acknowledgement and the escalation procedure during a controlled exercise.
 - [ ] Test bounded pagination/search, queue claims, shared provider limits, cleanup and contention at 100/500/1,000/2,000 synthetic orders. Local timing samples are not a production load guarantee.
 - [ ] Confirm Vercel/Supabase launch upgrades, spend alerts, database/connection/egress headroom, provider budgets and the proposed transactional-mail channel. No paid resource is created by this checklist.
 - [ ] Plan compatible worker cutover: pause old schedules, drain/reconcile in-flight work, migrate/deploy the compatible revision, validate, then activate reviewed limits/schedules. V1 direct send markers are incompatible with the V2 guards; simply toggling the app flag is not a complete rollback.
@@ -260,7 +309,7 @@ Done when: authorized staff can operate safely, failures reach a responsible per
 - [ ] Finalize real product/batch content, prices, stock/capacity, images and campaign copy; remove demo material. Verify generated batch links work for open batches and closed batches reject new submissions.
 - [ ] Verify actual PayNow UEN/payee/QR and support contact in the deployed environment without exposing credentials. Confirm delivery wording says subject to confirmation and additional agreed charges.
 - [ ] Review published privacy, collection/delivery, payment/refund and commercial terms against the implemented behavior. Preserve earlier acceptance versions; do not backfill acceptance for old orders.
-- [ ] Test campaign registration → acknowledgement/original eligible coupon → current CRM/admin state, with no marketing consent, duplicate submissions, unsubscribe and provider failure. No reconfirmation is required; marketing opt-in must not gate an eligible coupon.
+- [ ] Test the current promotional subscription offer: required explicit consent for the reward, unchecked/duplicate/already-unsubscribed cases, acknowledgement/original eligible coupon, unsubscribe and provider failure. No reconfirmation is required. Verify already-issued codes retain their original validity after unsubscribe; ordinary non-offer registrations must follow their configured consent policy.
 - [ ] Test order → acknowledgement → verified deposit → final quote/readiness → either collection desk balance verification and owner/delegate handover, or admin-queued delivery balance email/private link → verified funds → delivery. Verify CRM update and backup; self-collection must not receive the delivery-only balance request.
 - [ ] Test zero balance, unpaid/refunded/legacy orders, expired/replaced links, changed collector/date, blocked/late notice, waived/storage-paid orders and two staff attempting the same handover. Partial collection remains unsupported unless separately implemented.
 - [ ] Check mobile/desktop layout, keyboard/error states, search, images, support/reply links and private-page caching. Verify retrying a failed form does not duplicate the order or notification.
@@ -301,3 +350,26 @@ A feature may be deferred only when the published promise, UI and operational pr
 - [Earlier order security review](order-security-review-2026-10-13.md)
 
 Checklist assembled from local source/reviews and conversation confirmations. No production environment, account, inbox, sheet or live database was inspected while creating it. Do not mark an item complete solely because an old guide lists installation instructions or local tests pass.
+
+
+### Operations alert smoke test — 1 December 2026
+- Supabase Mail token refresh passed. One explicitly approved alert to hello@samasama.sg was accepted and recorded sent with a provider ID (20:32 Singapore); owner inbox confirmation pending. Do not resend.
+- Temporary test gates restored: monitoring off/cron paused, shared email budget off, original customer-email cron active.
+- Before recurring monitoring: fix/test the Edge RPC adapter's handling of successful empty responses; the finish RPC committed but produced a false record_acceptance 503. Backup-health reporting and regular monitoring activation remain separate tasks.
+
+
+### Post-receipt process review — 1 December 2026
+- Owner confirmed the alert arrived. Empty-success RPC fix prepared locally for alert completion and backup health acknowledgments; 148 offline tests and lint/type/diff checks pass. Separate Edge deployment approval required; no SQL needed for this fix.
+- Before enabling operations: review disabled email/CRM runtime gates, enable intended monitoring expectations/schedule, verify the latest successful Google backup and reporting hook, resolve the two legacy campaign jobs and review sending capacity (current order-email path about 12/hour at five-minute scheduling). Full findings: `reviews/operations-process-review-2026-12-01.md`.
+
+### Public visual review — 1 December 2026
+- Local-only design gallery prepared at http://127.0.0.1:3117/design-review with fourteen public pages and desktop/mobile views. Shared palette, introduction layout, policy typography, campaign cards and support-page presentation updated locally. Coming-soon blocker retained; no deploy or SQL required yet.
+- Review findings before opening: inconsistent collection/storage/cancellation and payment copy; fixed FAQ timeline/refund wording; newsletter placeholders; visible test batch; booking readiness; placeholder homepage tier markers. Details: `reviews/public-visual-review-2026-12-01.md`.
+- Confirmed alert inbox receipt and prior operations work remain separate from this visual pass; do not bundle rollout/activation without review.
+
+- Before removing coming-soon: read-only production-dependency audit flags installed Next.js 16.4.0 as critically affected. Prepare a patched-version upgrade and retest separately; no dependencies changed during visual work.
+
+### Delivery, WhatsApp and PayNow details — 2 December 2026
+- Owner approved hairdryer delivery S$15/unit and airfryer delivery S$20/unit, WhatsApp +65 9695 1883, PayNow recipient ONG & T. T. Trading PTE LTD / UEN 201605951MSMS. Local integration/preview prepared; no production changes or SQL needed.
+- QR preserved exactly, locally decoded and matched to approved UEN; no fixed amount/reference. Deposit reference is 21 characters; balance reference including -BAL is 25. Verify the bank-resolved recipient before launch and align any existing PAYNOW_* Vercel overrides. Details: `order-payment-delivery-setup-2026-12-02.md`.
+- Still retain manual bank verification, delivery confirmation, all worker/launch gates and unresolved policy-copy review. This setup is not permission to send customer mail or reopen the site.

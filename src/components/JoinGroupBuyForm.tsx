@@ -1,29 +1,35 @@
 'use client';
 
+import {tierEstimateNote} from '@/lib/batches/pricing';
 import { useState } from 'react';
-import Image from 'next/image';
+import PaymentInstructions from '@/components/PaymentInstructions';
 import {COLLECTION_POLICY_TEXT,COLLECTION_POLICY_VERSION,DELIVERY_NOTICE} from '@/lib/collections/policy';
 import { joinGroupBuy } from '@/app/actions/join';
 import {ORDER_AVAILABILITY_NOTICE,ORDER_CAPACITY_REFUND_NOTICE} from '@/lib/orders/availability';
+import {deliveryRateCents,standardDeliveryCents,SUPPORT_WHATSAPP,SUPPORT_WHATSAPP_URL,paynowReference} from '@/lib/site-settings';
 
 interface Props {
   collectionPolicyEnabled?: boolean;
   discountEnabled?: boolean;
   batchId: string;
+  productName?: string;
   depositAmount: number;
   payment: {uen?: string;payee?: string;qr?: string;configured:boolean};
 }
 
-export default function JoinGroupBuyForm({ batchId, depositAmount, payment, collectionPolicyEnabled=false, discountEnabled=false }: Props) {
+export default function JoinGroupBuyForm({ batchId, productName='', depositAmount, payment, collectionPolicyEnabled=false, discountEnabled=false }: Props) {
   const [formData, setFormData] = useState({ name: '', countryCode: '+65', phone: '', email: '', quantity: 1, addressLine1: '', addressLine2: '', postalCode: '', fulfilmentMethod: 'collection' });
   const [discountCode,setDiscountCode]=useState('');
   const [savedDiscount,setSavedDiscount]=useState(0);
+  const [receipt,setReceipt]=useState({quantity:0,tierEstimates:[] as {label:string;detail:string}[]});
   const [policyAccepted,setPolicyAccepted]=useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const [orderCode, setOrderCode] = useState('');
   const [savedDeposit,setSavedDeposit]=useState<number|null>(null);
+  const deliveryRate=deliveryRateCents(productName);
+  const deliveryTotal=Number.isSafeInteger(formData.quantity)&&formData.quantity>=1&&formData.quantity<=10?standardDeliveryCents(productName,formData.quantity):null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,6 +54,7 @@ export default function JoinGroupBuyForm({ batchId, depositAmount, payment, coll
       setLoading(false);
     } else if (res.success && res.orderCode) {
       setOrderCode(res.orderCode);
+      setReceipt({quantity:res.quantity, tierEstimates:res.tierEstimates});
       setSavedDeposit(res.depositCents ?? null);
       setSavedDiscount(res.discountCents||0);
       setSuccess(true);
@@ -63,22 +70,25 @@ export default function JoinGroupBuyForm({ batchId, depositAmount, payment, coll
           Deposit to pay: <strong style={{ color: "var(--color-primary)" }}>${((savedDeposit ?? Math.round(depositAmount*100)*formData.quantity)/100).toFixed(2)}</strong> via PayNow. {ORDER_AVAILABILITY_NOTICE}
         </p>
         
-        {savedDiscount>0&&<p>Campaign discount reserved: S${(savedDiscount/100).toFixed(2)} across {formData.quantity} unit(s). It reduces the final balance after the qualifying price is confirmed. Your deposit is unchanged.</p>}
+        {savedDiscount>0&&<p><strong>Campaign discount reserved: S${(savedDiscount/100).toFixed(2)} across {receipt.quantity} {receipt.quantity===1?'unit':'units'}. Your discount reduces your final balance. Your deposit stays unchanged.</strong></p>}
+        {receipt.tierEstimates.length>0&&<section aria-label="Estimated product pricing" style={{textAlign:'left',margin:'1.5rem 0',padding:'1rem',background:'var(--color-surface)',borderRadius:'var(--radius-md)'}}>
+          <h3>Estimated product pricing by tier</h3>
+          <dl>{receipt.tierEstimates.map(({label,detail})=><div key={label} style={{margin:'0.75rem 0'}}>
+            <dt><strong>{label}</strong></dt><dd style={{margin:0}}>{detail}</dd>
+          </div>)}</dl>
+          <p>{tierEstimateNote}</p>
+        </section>}
         {/* Order Code Display */}
         <div style={{ background: "var(--color-primary)", color: "white", padding: "1.5rem", borderRadius: "var(--radius-md)", marginBottom: "2rem", display: "inline-block" }}>
-          <p style={{ fontSize: "0.875rem", textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: "0.5rem", opacity: 0.9 }}>Your Order Code</p>
-          <div style={{ fontSize: "2.5rem", fontWeight: 800, letterSpacing: "0.1em" }}>{orderCode}</div>
+          <p style={{ fontSize: "0.875rem", textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: "0.5rem", opacity: 0.9, color: "white" }}>Your Order Code</p>
+          <div style={{ fontSize: "clamp(1rem,4vw,1.7rem)", fontWeight: 600, letterSpacing: "0.025em", overflowWrap: "anywhere" }}>{orderCode}</div>
         </div>
 
         <div style={{ color: "var(--color-error)", background: "var(--color-surface)", padding: "1rem", borderRadius: "var(--radius-md)", marginBottom: "2rem", border: "1px solid var(--color-error)", fontSize: "0.875rem", fontWeight: 600, textAlign: "left" }}>
           ⚠️ Please screenshot or save this Order Code. You will need it to track your delivery status or contact support.
         </div>
         
-        {payment.configured ? <div style={{marginBottom:24}}>
-          {payment.qr && <Image unoptimized src={payment.qr} alt="PayNow payment QR" width={240} height={240}/>}
-          <p>PayNow UEN: <strong>{payment.uen}</strong></p><p>Payee: <strong>{payment.payee}</strong></p>
-          <p>Use <strong>{orderCode}</strong> as the transaction reference.</p>
-        </div> : <p>Payment instructions are not available yet. Save your order code; SamaSama will provide payment instructions before you transfer.</p>}
+        {payment.configured ? <PaymentInstructions payment={payment} amountCents={savedDeposit ?? Math.round(depositAmount*100)*formData.quantity} reference={paynowReference(orderCode)} /> : <p>Payment instructions are not available yet. Save your order code; SamaSama will provide payment instructions before you transfer.</p>}
 
         <p style={{ fontSize: "var(--text-sm)", color: "var(--color-text-muted)" }}>
           Our team checks credited funds and remaining availability before confirming your order. Only verified orders count towards batch progress. {ORDER_CAPACITY_REFUND_NOTICE}
@@ -158,9 +168,10 @@ export default function JoinGroupBuyForm({ batchId, depositAmount, payment, coll
           <label style={{display:'block',marginBottom:12}}>Street / block and building *<input autoComplete="address-line1" required maxLength={200} value={formData.addressLine1} onChange={e=>setFormData({...formData,addressLine1:e.target.value})} style={{display:'block',width:'100%',padding:12}}/></label>
           <label style={{display:'block',marginBottom:12}}>Unit number (if applicable)<input autoComplete="address-line2" maxLength={100} value={formData.addressLine2} onChange={e=>setFormData({...formData,addressLine2:e.target.value})} style={{display:'block',width:'100%',padding:12}}/></label>
           <label style={{display:'block',marginBottom:12}}>Singapore postal code *<input autoComplete="postal-code" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={formData.postalCode} onChange={e=>setFormData({...formData,postalCode:e.target.value.replace(/\D/g,'')})} style={{display:'block',padding:12}}/></label>
-          <label>Preferred fulfilment<select value={formData.fulfilmentMethod} onChange={e=>setFormData({...formData,fulfilmentMethod:e.target.value})} style={{display:'block',padding:12}}><option value="collection">Self-collection</option><option value="delivery">{DELIVERY_NOTICE}</option></select></label>
-          {formData.fulfilmentMethod==='delivery'&&<p role="status">Delivery is a request, not a confirmed booking. We will confirm availability and agree any additional charges with you before arranging delivery.</p>}
+          <label>Preferred fulfilment<select value={formData.fulfilmentMethod} onChange={e=>setFormData({...formData,fulfilmentMethod:e.target.value})} style={{display:'block',padding:12}}><option value="collection">Self-collection — no delivery fee</option><option value="delivery">{deliveryRate===null?DELIVERY_NOTICE:`Delivery — S$${(deliveryRate/100).toFixed(2)} per unit; subject to confirmation`}</option></select></label>
+          {formData.fulfilmentMethod==='delivery'&&<p role="status">{deliveryTotal!==null&&<>Delivery: <strong>S${(deliveryTotal/100).toFixed(2)}</strong> for {formData.quantity} unit(s). </>}Delivery is a request, not a confirmed booking. We will confirm availability and the final delivery charge before arranging delivery. Delivery is separate from your deposit and will be included in the final balance.</p>}
           <p>Used for order fulfilment. <a href="/privacy">Privacy policy</a></p>
+          <p>Questions? <a href={SUPPORT_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">WhatsApp {SUPPORT_WHATSAPP}</a> or email <a href="mailto:hello@samasama.sg">hello@samasama.sg</a>.</p>
         </fieldset>
 
         <div>

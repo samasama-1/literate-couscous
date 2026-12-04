@@ -30,9 +30,21 @@ async function jsonCall(request: typeof fetch, url: string, init: RequestInit, c
   try {
     const response = await request(url, {...init, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000)});
     const data = await response.json();
+    // Only these documented OAuth labels may leave the refresh operation.
+    // Never propagate descriptions, tokens, request bodies or arbitrary errors.
+    if (code === 'MAIL_REFRESH_FAILED') {
+      const errors: Record<string, string> = {invalid_client: 'MAIL_REFRESH_INVALID_CLIENT',
+        invalid_client_secret: 'MAIL_REFRESH_INVALID_CLIENT_SECRET', invalid_code: 'MAIL_REFRESH_INVALID_TOKEN',
+        invalid_grant: 'MAIL_REFRESH_INVALID_TOKEN', invalid_scope: 'MAIL_REFRESH_INVALID_SCOPE',
+        access_denied: 'MAIL_REFRESH_ACCESS_DENIED'};
+      if (data?.error != null) throw new MailError(typeof data.error === 'string' && Object.hasOwn(errors, data.error) ? errors[data.error] : code);
+    }
     if (!response.ok || !data || typeof data !== 'object' || Array.isArray(data)) throw new MailError(code);
     return data;
-  } catch { throw new MailError(code); }
+  } catch (error) {
+    if (error instanceof MailError) throw error;
+    throw new MailError(code);
+  }
 }
 export async function exchangeMailAuthorization(config: MailOAuthConfig, code: string, redirectUri: string, request: typeof fetch = fetch) {
   validateMailOAuth(config); validateMailRedirect(redirectUri);

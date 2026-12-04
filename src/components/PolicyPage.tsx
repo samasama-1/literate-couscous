@@ -1,3 +1,4 @@
+import PublicPageIntro from "@/components/PublicPageIntro";
 import type { PolicyDocument } from "@/lib/policies";
 
 function isMainHeading(line: string) {
@@ -16,7 +17,7 @@ function normalizeLines(body: string, title: string) {
     .map((line) => line.trim())
     .filter((line) => {
       if (!line || line === "________________") return false;
-      if (line === title && titleSeen.count < 2) {
+      if (line.toLowerCase() === title.toLowerCase() && titleSeen.count < 3) {
         titleSeen.count += 1;
         return false;
       }
@@ -24,7 +25,7 @@ function normalizeLines(body: string, title: string) {
     });
 }
 
-export default function PolicyPage({ policy }: { policy: PolicyDocument }) {
+export default function PolicyPage({ policy, notice }: { policy: PolicyDocument; notice?: React.ReactNode }) {
   const lines = normalizeLines(policy.body, policy.title);
   const content: React.ReactNode[] = [];
   let listItems: string[] = [];
@@ -127,21 +128,13 @@ export default function PolicyPage({ policy }: { policy: PolicyDocument }) {
         }
       `}</style>
 
-      <section className="section" style={{ background: "var(--color-surface)", borderBottom: "1px solid var(--color-border)" }}>
-        <div className="container-site">
-          <div className="policy-shell" style={{ textAlign: "center" }}>
-            <span className="policy-eyebrow">SamaSama Policies</span>
-            <h1 style={{ marginBottom: "1rem" }}>{policy.title}</h1>
-            <p style={{ fontSize: "var(--text-md)", maxWidth: "680px", margin: "0 auto" }}>
-              {policy.description}
-            </p>
-          </div>
-        </div>
-      </section>
+      <PublicPageIntro eyebrow="SamaSama policies" title={policy.title}>
+        <p>{policy.description}</p>
+      </PublicPageIntro>
 
       <section className="section">
         <div className="container-site">
-          <article className="policy-shell policy-content">{content}</article>
+          <article className="policy-shell policy-content">{notice}{content}</article>
         </div>
       </section>
     </div>

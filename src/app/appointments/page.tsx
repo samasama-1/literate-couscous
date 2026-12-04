@@ -22,8 +22,8 @@ const SETMORE_BOOKING_URL = process.env.NEXT_PUBLIC_SETMORE_URL || '';
 
 export default function AppointmentsPage() {
   return (
-    <div className="container-site" style={{ padding: "4rem 2rem", minHeight: "80vh" }}>
-      <div style={{ textAlign: "center", marginBottom: "3rem" }}>
+    <div className="container-site public-tool-page">
+      <div className="public-tool-intro">
         <h1 style={{ marginBottom: "1rem" }}>Book an Appointment</h1>
         <p style={{ fontSize: "var(--text-lg)", color: "var(--color-text-muted)", maxWidth: "600px", margin: "0 auto" }}>
           Schedule a warehouse viewing or arrange a collection time that works for you.
@@ -31,7 +31,7 @@ export default function AppointmentsPage() {
       </div>
 
       {SETMORE_BOOKING_URL ? (
-        <div style={{ maxWidth: "800px", margin: "0 auto", background: "white", borderRadius: "var(--radius-lg)", border: "2px solid var(--color-border)", boxShadow: "var(--shadow-md)", overflow: "hidden" }}>
+        <div style={{ maxWidth: "800px", margin: "0 auto", background: "white", borderRadius: "var(--radius-lg)", border: "1px solid var(--color-border)", boxShadow: "var(--shadow-md)", overflow: "hidden" }}>
           <iframe
             src={SETMORE_BOOKING_URL}
             width="100%"
@@ -42,13 +42,13 @@ export default function AppointmentsPage() {
           />
         </div>
       ) : (
-        <div style={{ maxWidth: "600px", margin: "0 auto", background: "white", padding: "3rem 2rem", borderRadius: "var(--radius-lg)", border: "2px solid var(--color-border)", boxShadow: "var(--shadow-md)", textAlign: "center" }}>
-          <span style={{ fontSize: "3rem", display: "block", marginBottom: "1rem" }}>📅</span>
+        <div style={{ maxWidth: "600px", margin: "0 auto", background: "white", padding: "3rem 2rem", borderRadius: "var(--radius-lg)", border: "1px solid var(--color-border)", boxShadow: "var(--shadow-md)", textAlign: "center" }}>
+          <span className="public-eyebrow">Plan your visit</span>
           <h3 style={{ marginBottom: "1rem" }}>Appointment Booking Coming Soon</h3>
           <p style={{ color: "var(--color-text-muted)", marginBottom: "2rem" }}>
             Our online booking system is being set up. In the meantime, please reach out to us directly to schedule an appointment.
           </p>
-          <a href="mailto:support@samasama.com" className="btn btn-primary btn-lg" style={{ display: "inline-block" }}>
+          <a href="mailto:hello@samasama.sg" className="btn btn-primary btn-lg" style={{ display: "inline-block" }}>
             Contact Us to Book
           </a>
         </div>

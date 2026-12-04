@@ -1,3 +1,5 @@
+import PaymentInstructions from '@/components/PaymentInstructions';
+import {paynowReference,SUPPORT_WHATSAPP,SUPPORT_WHATSAPP_URL} from '@/lib/site-settings';
 import {productImage} from '@/lib/collections/policy';
 import Image from 'next/image';
 import {loadBalanceOrder} from '@/lib/orders/balance';
@@ -15,10 +17,10 @@ export default async function BalancePage({params}:{params:Promise<{token:string
  return <div className="container-site" style={{maxWidth:650,padding:'3rem 1rem'}}><h1>Your remaining payment</h1><h2>{p?.name||'Your order'}</h2><p>Order {o.order_code} · {o.quantity} unit(s)</p>
  {image&&<Image unoptimized src={image} width={320} height={320} alt={p?.name||'Your product'} style={{maxWidth:'100%',height:'auto'}}/>}
  <p>Final order total: <strong>{money(o.final_total_cents)}</strong><br/>Verified deposit: {money(o.deposit_due_cents)}<br/>Remaining payment: <strong>{money(o.balance_due_cents)}</strong></p>
- {o.balance_paid_at||o.balance_due_cents===0?<p>Your order is fully paid. SamaSama will confirm collection or delivery arrangements.</p>:process.env.MANUAL_BALANCE_INSTALLED==='true'&&o.fulfilment_method==='collection'?<p>Your remaining product balance is payable at collection. Our team will verify the actual funds before handover; no advance balance payment is requested here.</p>:pay.configured?<><p>Transfer the exact remaining amount by PayNow to UEN <strong>{pay.uen}</strong>. Confirm the payee is <strong>{pay.payee}</strong>.</p>{pay.qr&&<Image unoptimized src={pay.qr} width={240} height={240} alt="PayNow QR"/>}<p>Payment reference: <strong>{o.order_code}-BAL</strong></p><p>Your payment is confirmed after our team checks the bank transaction. Refresh this page after verification to see the updated status.</p></>:<p>Payment instructions are being prepared. Please wait for SamaSama to confirm them before transferring.</p>}
+ {o.balance_paid_at||o.balance_due_cents===0?<p>Your order is fully paid. SamaSama will confirm collection or delivery arrangements.</p>:process.env.MANUAL_BALANCE_INSTALLED==='true'&&o.fulfilment_method==='collection'?<p>Your remaining product balance is payable at collection. Our team will verify the actual funds before handover; no advance balance payment is requested here.</p>:pay.configured?<><p>Transfer the exact remaining amount by PayNow to UEN <strong>{pay.uen}</strong>. Confirm the payee is <strong>{pay.payee}</strong>.</p><PaymentInstructions payment={pay} amountCents={o.balance_due_cents} reference={paynowReference(o.order_code,true)} /><p>Your payment is confirmed after our team checks the bank transaction. Refresh this page after verification to see the updated status.</p></>:<p>Payment instructions are being prepared. Please wait for SamaSama to confirm them before transferring.</p>}
  {o.quoted_unit_cents!=null&&<p>Product subtotal before discount: {money(o.quoted_unit_cents*o.quantity)} · Agreed delivery charge: {money(o.delivery_charge_cents||0)}</p>}
  {!!o.campaign_discount_cents&&<p>Campaign discount: {money(o.campaign_discount_cents)} ({o.quantity} × S$10), already included in the final total above.</p>}
  <p>Your address is already saved with the order. If it needs changing, contact SamaSama before fulfilment.</p>
- <p>Need help? <a href="mailto:hello@samasama.sg">hello@samasama.sg</a>. Include your order code when contacting us.</p>
+ <p>Need help? <a href="mailto:hello@samasama.sg">hello@samasama.sg</a>. <a href={SUPPORT_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">WhatsApp {SUPPORT_WHATSAPP}</a>. Include your order code when contacting us.</p>
  </div>;
 }

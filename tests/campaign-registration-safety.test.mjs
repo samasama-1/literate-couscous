@@ -12,7 +12,7 @@ async function load(file,imports){const m={exports:{}};const source=await readFi
 const sql=await readFile(new URL('../database/sql/campaign_registration_safety.sql',import.meta.url),'utf8');
 const key='a'.repeat(64);
 const codes=await load('../src/lib/discounts/codes.ts',{'node:crypto':{randomUUID,randomBytes,createHash},'../order-integrations/links':{sealLink,openLink}});
-const messages=await load('../src/lib/campaigns/messages.ts',{});
+const messages=await load('../src/lib/campaigns/messages.ts',{'../mail/layout':await load('../src/lib/mail/layout.ts',{})});
 async function fixture(){
  const db=new PGlite({extensions:{pg_trgm}});
  try{

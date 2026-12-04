@@ -1,3 +1,4 @@
+import { INTERNAL_TEST_BATCH_ID } from "@/lib/batches/public-content";
 import {batchPageTime} from '@/lib/batches/server';
 import {pricingConfigured} from '@/lib/batches/pricing';
 import {paymentConfig} from '@/lib/orders/payment-config';
@@ -15,6 +16,7 @@ export default async function JoinPage({ params }: { params: Promise<{ id: strin
   const { data: batch } = await supabase
     .from('batch_progress_view')
     .select('*')
+    .neq("batch_id", INTERNAL_TEST_BATCH_ID)
     .eq('batch_id', id)
     .single();
 
@@ -42,7 +44,7 @@ export default async function JoinPage({ params }: { params: Promise<{ id: strin
         </p>
       </div>
 
-      {!pricingConfigured(batch)?<p role="status">This batch is being prepared and is not accepting orders yet. Please contact <a href="mailto:hello@samasama.sg">hello@samasama.sg</a> before making payment.</p>:batch.remaining_capacity<=0?<p role="status">This batch has reached its verified order limit. Please contact <a href="mailto:hello@samasama.sg">hello@samasama.sg</a> before making any payment.</p>:<JoinGroupBuyForm discountEnabled={process.env.CAMPAIGN_DISCOUNTS_INSTALLED==='true'} collectionPolicyEnabled={process.env.FULFILMENT_V2_ENABLED==='true'} batchId={batch.batch_id} depositAmount={batch.deposit_amount} payment={paymentConfig()} />}
+      {!pricingConfigured(batch)?<p role="status">This batch is being prepared and is not accepting orders yet. Please contact <a href="mailto:hello@samasama.sg">hello@samasama.sg</a> before making payment.</p>:batch.remaining_capacity<=0?<p role="status">This batch has reached its verified order limit. Please contact <a href="mailto:hello@samasama.sg">hello@samasama.sg</a> before making any payment.</p>:<JoinGroupBuyForm productName={product?.name||''} discountEnabled={process.env.CAMPAIGN_DISCOUNTS_INSTALLED==='true'} collectionPolicyEnabled={process.env.FULFILMENT_V2_ENABLED==='true'} batchId={batch.batch_id} depositAmount={batch.deposit_amount} payment={paymentConfig()} />}
     </div>
   );
 }

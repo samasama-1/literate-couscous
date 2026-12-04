@@ -1,3 +1,5 @@
+import { INTERNAL_TEST_BATCH_ID } from "@/lib/batches/public-content";
+import {deliveryRateCents,SUPPORT_WHATSAPP,SUPPORT_WHATSAPP_URL} from '@/lib/site-settings';
 import {batchPageTime} from '@/lib/batches/server';
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -21,6 +23,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { data: batch } = await supabase
     .from("batch_progress_view")
     .select("*")
+    .neq("batch_id", INTERNAL_TEST_BATCH_ID)
     .eq("batch_id", id)
     .single();
 
@@ -92,6 +95,7 @@ export default async function BatchDetailPage({ params }: PageProps) {
   const { data: batch } = await supabase
     .from('batch_progress_view')
     .select('*')
+    .neq("batch_id", INTERNAL_TEST_BATCH_ID)
     .eq('batch_id', id)
     .single();
 
@@ -119,6 +123,7 @@ export default async function BatchDetailPage({ params }: PageProps) {
   const savingsPercent = retailPrice ? Math.round(((retailPrice-currentPrice)/retailPrice)*100) : 0;
   const acceptsOrders = !!pricing && batch.status==='OPEN' && Date.parse(batch.closes_at)>batchPageTime().now && batch.remaining_capacity>0;
   const standardEvaluation = getProductStandardEvaluation(product.id, product.features);
+  const deliveryUnit = deliveryRateCents(product.name);
 
   return (
     <div style={{ backgroundColor: "var(--color-bg)", minHeight: "100vh", paddingBottom: "6rem" }}>
@@ -427,7 +432,7 @@ export default async function BatchDetailPage({ params }: PageProps) {
                     {batch.confirmed_quantity} units verified
                   </span>
                   <span style={{ color: "var(--color-text-light)" }}>
-                    Next goal: {batch.target_capacity} units
+                    Batch limit: {batch.target_capacity} units
                   </span>
                 </div>
               </div>
@@ -440,6 +445,11 @@ export default async function BatchDetailPage({ params }: PageProps) {
             {pricing && <p style={{color:'var(--color-text-muted)',fontSize:'var(--text-sm)',marginBottom:'1.5rem'}}>
               Minimum to proceed: <strong>{batch.minimum_verified_units} verified units</strong>. {pricing.minimumMet ? batch.proceed_approved_at ? 'Participation minimum met and SamaSama approval recorded.' : 'Participation minimum met; awaiting SamaSama approval.' : `${pricing.unitsToMinimum} more verified units needed.`} Reaching this minimum does not automatically close the batch or confirm a final price. Only verified deposits count; pending requests do not reserve units.
             </p>}
+
+            <div style={{padding:16,marginBottom:24,background:'var(--color-surface)',border:'1px solid var(--color-border)',borderRadius:12}}>
+              <p>Self-collection has no delivery fee. {deliveryUnit!==null?<>Delivery: <strong>S${(deliveryUnit/100).toFixed(2)} per unit</strong>, multiplied by quantity. </>:'Delivery charges will be confirmed separately. '}Delivery is subject to confirmation and is separate from the deposit.</p>
+              <p style={{marginTop:8}}>Questions? <a href={SUPPORT_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">WhatsApp {SUPPORT_WHATSAPP}</a>.</p>
+            </div>
 
             {/* CTA Buy Action */}
             {acceptsOrders ? (

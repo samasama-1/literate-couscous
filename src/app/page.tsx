@@ -1,7 +1,10 @@
+import { INTERNAL_TEST_BATCH_ID } from "@/lib/batches/public-content";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { supabase } from "@/lib/supabase";
 import { STANDARD_PAGE_PATH, STANDARD_PILLARS } from "@/lib/samasamaStandard";
+import { batchPricing } from "@/lib/batches/pricing";
+import { batchPageTime } from "@/lib/batches/server";
 import type { Database } from "@/types/database";
 
 export const revalidate = 0; // Fetch fresh data on every request
@@ -43,31 +46,14 @@ type ActiveDeal = {
   product: Product;
 };
 
-// TODO: Replace these presentation-only milestones with exact thresholds from a pricing_tiers table or per-batch tier configuration.
-function getTierMilestoneMarkers(targetCapacity: number, confirmedQuantity: number) {
-  const markers = [
-    { label: "T1", percent: 25, units: Math.ceil(targetCapacity * 0.25) },
-    { label: "T2", percent: 70, units: Math.ceil(targetCapacity * 0.70) },
-    { label: "Goal", percent: 100, units: targetCapacity },
-  ];
-  const nextMarker = markers.find((marker) => confirmedQuantity < marker.units);
-
-  return markers.map((marker) => ({
-    ...marker,
-    status: confirmedQuantity >= marker.units
-      ? "unlocked"
-      : nextMarker?.label === marker.label
-        ? "next"
-        : "locked",
-  }));
-}
-
 export default async function Home() {
   // Fetch open batches from our progress view
   const { data: batches } = await supabase
     .from('batch_progress_view')
     .select('*')
+    .neq("batch_id", INTERNAL_TEST_BATCH_ID)
     .eq('status', 'OPEN')
+    .gt('closes_at', new Date(batchPageTime().now).toISOString())
     .order('created_at', { ascending: false });
 
   // Fetch corresponding product details
@@ -539,122 +525,11 @@ export default async function Home() {
           margin: 0.75rem 0;
         }
 
-        .tier-marker {
-          position: absolute;
-          top: calc(100% - 1.75rem + 0.625rem);
-          transform: translateX(-50%);
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 0.25rem;
-          pointer-events: none;
-          z-index: 2;
-        }
-
-        /* Prevent the Goal marker at 100% from overflowing */
-        .tier-marker:last-child {
-          transform: translateX(-85%);
-        }
-
-        .tier-marker-dot {
-          width: 0.55rem;
-          height: 0.55rem;
-          border-radius: var(--radius-full);
-          border: 2px solid var(--color-bg);
-          box-shadow: 0 0 0 1px var(--color-border);
-        }
-
-        .tier-marker-label {
-          font-family: var(--font-body);
-          font-size: 0.625rem;
-          font-weight: 700;
-          line-height: 1;
-          letter-spacing: 0.06em;
-          text-transform: uppercase;
-          white-space: nowrap;
-        }
-
-        .tier-marker-unlocked .tier-marker-dot {
-          background: var(--color-primary);
-        }
-
-        .tier-marker-unlocked .tier-marker-label {
-          color: var(--color-primary);
-        }
-
-        .tier-marker-next .tier-marker-dot {
-          background: var(--color-warning);
-        }
-
-        .tier-marker-next .tier-marker-label {
-          color: var(--color-warning);
-        }
-
-        .tier-marker-locked .tier-marker-dot {
-          background: white;
-        }
-
-        .tier-marker-locked .tier-marker-label {
-          color: var(--color-text-light);
-        }
-
-        .loop-section {
-          background:
-            linear-gradient(90deg, rgba(245, 242, 235, 0.96), rgba(245, 242, 235, 0.72)),
-            url("/samasama-home-banner.png");
-          background-size: cover;
-          background-position: center 58%;
-          border-bottom: 1px solid var(--color-border);
-          padding: clamp(3rem, 6vw, 4.5rem) 0;
-        }
-
-        .loop-layout {
-          display: grid;
-          grid-template-columns: minmax(0, 1fr) minmax(280px, 420px);
-          gap: 2rem;
-          align-items: end;
-        }
-
-        .loop-form {
-          display: flex;
-          gap: 0.75rem;
-          align-items: center;
-        }
-
-        .loop-input {
-          width: 100%;
-          min-width: 0;
-          height: 3rem;
-          border: 1px solid var(--color-border);
-          background: rgba(255, 255, 255, 0.78);
-          color: var(--color-text);
-          border-radius: var(--radius-lg);
-          padding: 0 1rem;
+        .batch-tier-list {
+          padding-left: 1.25rem;
+          margin: 0 0 1.25rem;
           font-size: var(--text-sm);
-          outline: none;
-        }
-
-        .loop-input:focus {
-          border-color: rgba(74, 83, 60, 0.6);
-        }
-
-        .loop-button {
-          width: 3rem;
-          height: 3rem;
-          flex: 0 0 3rem;
-          border-radius: var(--radius-lg);
-          border: 1px solid var(--color-primary);
-          background: var(--color-primary);
-          color: white;
-          cursor: pointer;
-          font-size: var(--text-lg);
-          line-height: 1;
-          transition: background var(--transition-base), border-color var(--transition-base);
-        }
-
-        .loop-button:hover {
-          background: var(--color-accent-dark);
-          border-color: var(--color-accent-dark);
+          line-height: 1.6;
         }
 
         @media (max-width: 900px) {
@@ -729,28 +604,10 @@ export default async function Home() {
             grid-template-columns: 1fr;
           }
 
-          /* On small screens in deal cards, hide marker text labels to prevent overlap */
-          .deal-card .tier-marker-label {
-            display: none;
-          }
-
           .deal-card .progress-with-markers {
             padding-bottom: 0.75rem;
           }
 
-          .loop-layout {
-            grid-template-columns: 1fr;
-          }
-        }
-
-        @media (max-width: 560px) {
-          .loop-form {
-            align-items: stretch;
-          }
-
-          .loop-button {
-            width: 3rem;
-          }
         }
       `}</style>
 
@@ -814,7 +671,7 @@ export default async function Home() {
               <div className="method-number">02</div>
               <h3>Place a deposit</h3>
               <p>
-                Place a deposit to reserve your unit. Once verified, your order counts toward the group-buy progress.
+                We confirm your units once we verify the deposit and check availability. Only confirmed units count towards the batch price.
               </p>
             </div>
 
@@ -875,25 +732,23 @@ export default async function Home() {
         <div className="container-site">
           <div className="deals-header">
             <div>
-              <span className="section-tagline">Now Accepting Deposits</span>
+              <span className="section-tagline">Group buys</span>
               <h2 style={{ fontFamily: "var(--font-display)", fontSize: "2.5rem", fontWeight: 500, color: "var(--color-text)", marginBottom: "0.75rem" }}>
-                Active collections
+                Current batches
               </h2>
               <p style={{ fontSize: "var(--text-sm)", color: "var(--color-primary-muted)", maxWidth: "520px", lineHeight: 1.7 }}>
                 Practical home essentials, opened in batches once they pass our sourcing checks.
               </p>
             </div>
-            <Link href="#deals" className="btn btn-secondary">
-              View all batches
-            </Link>
+
           </div>
 
           <div style={{ display: "grid", gap: "2rem" }}>
             
             {activeDeals.length > 0 ? (
               activeDeals.map(({ batch, product }) => {
-                const progressPercent = Math.min(100, (batch.confirmed_quantity / batch.target_capacity) * 100);
-                const tierMarkers = getTierMilestoneMarkers(batch.target_capacity, batch.confirmed_quantity);
+                const progressPercent = batch.target_capacity > 0 ? Math.min(100, 100 * batch.confirmed_quantity / batch.target_capacity) : 0;
+                const pricing = batchPricing(batch, batch.confirmed_quantity);
 
                 return (
                   <div key={batch.batch_id} className="deal-card">
@@ -927,54 +782,51 @@ export default async function Home() {
                           </p>
                         </div>
                         <div className="deal-price">
-                          <span className="deal-meta-label">From</span>
-                          <strong>S${batch.tier_1_price}</strong>
+                          <span className="deal-meta-label">Current unit price</span>
+                          <strong>{pricing ? `S$${pricing.current.price.toFixed(2)}` : "Being prepared"}</strong>
                         </div>
                       </div>
                       
                       <div className="deal-meta-grid">
                         <div className="deal-meta">
-                          <span className="deal-meta-label">Deposit</span>
-                          <span className="deal-meta-value">S${batch.deposit_amount}</span>
+                          <span className="deal-meta-label">Deposit per unit</span>
+                          <span className="deal-meta-value">{pricing ? `S$${Number(batch.deposit_amount).toFixed(2)}` : "Being confirmed"}</span>
                         </div>
                         <div className="deal-meta">
-                          <span className="deal-meta-label">Current price</span>
-                          <span className="deal-meta-value">S${batch.tier_1_price}</span>
+                          <span className="deal-meta-label">Minimum to proceed</span>
+                          <span className="deal-meta-value">{pricing ? `${batch.minimum_verified_units} verified units` : "Being confirmed"}</span>
                         </div>
                       </div>
                       
                       {/* Progress and pricing status */}
                       <div style={{ marginBottom: "2rem", marginTop: "auto" }}>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", fontSize: "var(--text-xs)", fontFamily: "var(--font-body)", fontWeight: 500, color: "var(--color-text-muted)", marginBottom: "0.5rem" }}>
-                          <span>{batch.confirmed_quantity} joined</span>
-                          <span>{batch.remaining_capacity} to unlock next tier</span>
+                          <span>{batch.confirmed_quantity} verified units</span>
+                          <span>{pricing?.next ? `${pricing.next.start - batch.confirmed_quantity} more to reach S$${pricing.next.price.toFixed(2)} per unit` : pricing ? pricing.tiers.length === 1 ? "Single price tier" : "Final price tier reached" : "Pricing tiers pending"}</span>
                         </div>
                         
-                        <div className="progress-with-markers" aria-label="Group-buy tier milestones">
+                        <div className="progress-with-markers" aria-label="Verified units as a share of batch capacity">
                           <div className="progress-track">
                             <div className="progress-fill" style={{ width: `${progressPercent}%` }}></div>
                           </div>
-                          {tierMarkers.map((marker) => (
-                            <span
-                              key={marker.label}
-                              className={`tier-marker tier-marker-${marker.status}`}
-                              style={{ left: `${marker.percent}%` }}
-                              title={`${marker.label}: ${marker.units} units`}
-                            >
-                              <span className="tier-marker-dot"></span>
-                              <span className="tier-marker-label">{marker.label}</span>
-                            </span>
-                          ))}
                         </div>
                         
                         <div style={{ display: "flex", justifyContent: "space-between", fontSize: "var(--text-xs)", fontFamily: "var(--font-body)", fontWeight: 500 }}>
-                          <span style={{ color: "var(--color-primary)" }}>Batch target: {batch.target_capacity} units</span>
+                          <span style={{ color: "var(--color-primary)" }}>Batch limit: {batch.target_capacity} units</span>
                           <span style={{ color: "var(--color-text-light)" }}>{Math.round(progressPercent)}% filled</span>
                         </div>
                       </div>
 
+                      {pricing && (
+                        <ul aria-label="Batch pricing by verified units" className="batch-tier-list">
+                          {pricing.tiers.map(tier => (
+                            <li key={tier.tier}>{tier.start}–{tier.end} units · S${tier.price.toFixed(2)} each</li>
+                          ))}
+                        </ul>
+                      )}
+
                       <Link href={`/group-buys/${batch.batch_id}`} className="btn btn-primary" style={{ width: "100%", textAlign: "center" }}>
-                        Join this batch
+                        View batch details
                       </Link>
                     </div>
                   </div>
@@ -1075,29 +927,6 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* ── STAY IN THE LOOP ───────────────────────────────────── */}
-      <section className="loop-section">
-        <div className="container-site">
-          <div className="loop-layout">
-            <div>
-              <span className="section-tagline">Stay in the loop</span>
-              <h2 style={{ fontSize: "clamp(1.75rem, 3vw, 2.4rem)", fontWeight: 500, marginBottom: "0.75rem" }}>
-                Get notified when new batches open.
-              </h2>
-              <p style={{ fontSize: "var(--text-sm)", maxWidth: "520px" }}>
-                Leave your email for future batch updates. This is a placeholder newsletter form for now.
-              </p>
-            </div>
-
-            <form className="loop-form" aria-label="Newsletter signup placeholder">
-              <input className="loop-input" type="email" name="email" placeholder="Email address" required />
-              <button className="loop-button" type="submit" aria-label="Submit email newsletter signup">
-                →
-              </button>
-            </form>
-          </div>
-        </div>
-      </section>
     </div>
   );
 }

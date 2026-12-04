@@ -1,41 +1,79 @@
+import {orderTierEstimates,tierEstimateNote,type BatchPricing} from '../batches/pricing';
+import {paymentInstructions,paynowReference,SUPPORT_WHATSAPP,SUPPORT_WHATSAPP_URL} from '../site-settings';
 import {publicOrigin} from './policy';
 import {productImage,COLLECTION_POLICY_TEXT} from '../collections/policy';
 import {openLink} from './links';
-import {ORDER_AVAILABILITY_NOTICE,ORDER_CAPACITY_REFUND_NOTICE} from '../orders/availability';
+import {ORDER_CAPACITY_REFUND_NOTICE} from '../orders/availability';
 import type {MailMessage} from '../mail/zoho-transport';
-const escape=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
+import {emailButton,emailFrame,escapeHtml as escape} from '../mail/layout';
 function money(v:unknown) {if(!Number.isSafeInteger(v)||Number(v)<0)throw Error('INVALID_AMOUNT');return `S$${(Number(v)/100).toFixed(2)}`;}
+function confirmationPricing(event:string,p:Record<string,unknown>):[string,string][] {
+ if(event!=='order_received'&&event!=='deposit_received')return [];
+ const rows:[string,string][]=[];
+ if(Number(p.discount_cents)>0)rows.push([event==='order_received'?'Campaign discount reserved':'Campaign discount redeemed',money(p.discount_cents)]);
+ if(p.total_cents!=null&&p.balance_cents!=null){
+  rows.push(['Confirmed order total',money(p.total_cents)],['Remaining balance',money(p.balance_settled?0:p.balance_cents)]);
+  return rows;
+ }
+ const tiers=orderTierEstimates(p.batch_pricing as BatchPricing|undefined,Number(p.quantity),Number(p.discount_cents??0),Number(p.deposit_cents));
+ if(tiers.length){
+  rows.push(['Estimated product pricing',tierEstimateNote]);
+  for(const tier of tiers)rows.push([tier.label,tier.detail]);
+ }
+ return rows;
+}
+type OrderEmail = {
+ to:string; subject:string; heading?:string; preview:string; name:string; product:string; image:string|null;
+ paragraphs:string[]; rows:[string,string][]; pricing?:[string,string][]; notes?:string[];
+ links:{label:string;url:string}[]; batchLink?:string;
+};
+function renderOrderEmail(m:OrderEmail):MailMessage {
+ const para=(text:string)=>`<p style="margin:0 0 18px;font-size:16px;line-height:1.65">${escape(text)}</p>`;
+ const panel=(rows:[string,string][])=>rows.length?`<table width="100%" cellspacing="0" cellpadding="10" style="margin:0 0 22px;background:#F5F2EB;border:1px solid #C0CBB1;border-radius:10px;font-size:15px;line-height:1.5">${rows.map(([label,value])=>`<tr><th scope="row" align="left" valign="top" style="width:36%;color:#4A533C">${escape(label)}</th><td style="overflow-wrap:anywhere">${escape(value)}</td></tr>`).join('')}</table>`:'';
+ const greeting=`Hi ${m.name},`;
+ const support='Questions? Reply to this email and we’ll help you with your order.';
+ const hero=m.image?`<tr><td align="center" bgcolor="#F5F2EB" style="padding:8px"><img src="${escape(m.image)}" alt="${escape(m.product)}" width="160" style="display:block;width:160px;max-width:100%;height:auto;border:0"></td></tr>`:'';
+ const links=m.links.map(l=>emailButton(l.label,l.url)).join('');
+ const batch=m.batchLink?`<p><a style="color:#4A533C" href="${escape(m.batchLink)}">View product and batch details</a></p>`:'';
+ const content=para(greeting)+m.paragraphs.map(para).join('')+panel(m.rows)+links+panel(m.pricing??[])+(m.notes??[]).map(para).join('')+batch+para(support)+`<p style="line-height:1.6"><a href="mailto:hello@samasama.sg" style="color:#4A533C">hello@samasama.sg</a> · <a href="${SUPPORT_WHATSAPP_URL}" style="color:#4A533C">WhatsApp ${SUPPORT_WHATSAPP}</a></p>`+para('The SamaSama team');
+ const text=[greeting,...m.paragraphs,...m.rows.map(([k,v])=>`${k}: ${v}`),...m.links.map(l=>`${l.label}: ${l.url}`),...(m.pricing??[]).map(([k,v])=>`${k}: ${v}`),...(m.notes??[]),...(m.batchLink?[`Product and batch details: ${m.batchLink}`]:[]),support,`hello@samasama.sg · WhatsApp ${SUPPORT_WHATSAPP}: ${SUPPORT_WHATSAPP_URL}`,'The SamaSama team'].join('\n\n');
+ return {to:m.to,subject:m.subject,text,html:emailFrame(m.heading??m.subject,m.preview,content,hero)};
+}
+
 export function orderMessage(event:string,p:Record<string,unknown>,orderId:string,origin:string,key:string):MailMessage {
- if(p.customer_email_v2===true)return customerOrderMessage(event,p,orderId,origin,key);
+ if(event==='order_received'||p.customer_email_v2===true)return customerOrderMessage(event,p,orderId,origin,key);
  const code=String(p.order_code||'');if(!/^SAMA-[A-F0-9]{16}$/.test(code))throw Error('INVALID_ORDER_CODE');
  const batch=String(p.batch_id||'');if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(batch))throw Error('INVALID_BATCH');
  const base=publicOrigin(origin);let title:string,body:string;
- if(event==='order_received'){title='We received your order';body=`Your order has been recorded. Payment has not yet been verified. ${ORDER_AVAILABILITY_NOTICE} Deposit due: ${money(p.deposit_cents)}. Follow the payment instructions on your order page; contact us if you need help. ${ORDER_CAPACITY_REFUND_NOTICE}`;}
- else if(event==='deposit_received'){title='Your deposit is verified';body=`We have verified your deposit of ${money(p.deposit_cents)}. We will contact you when the next step is ready.`;}
- else if(event==='balance_requested'){title='Your remaining balance is ready';const token=openLink(String(p.link_envelope||''),orderId,String(p.balance_hash||''),key);body=`${p.total_cents!=null?`Final order total: ${money(p.total_cents)}. Verified deposit: ${money(p.deposit_cents)}. `:''}Remaining balance: ${money(p.balance_cents)}. View your private payment instructions: ${base}/balance/${token}\nKeep this link private. A newer payment link replaces this one.`;}
+ const links:OrderEmail['links']=[];
+ if(event==='deposit_received'){title='Your deposit is verified';body=`We have verified your deposit of ${money(p.deposit_cents)}. We will contact you when the next step is ready.`;}
+ else if(event==='balance_requested'){title='Your remaining balance is ready';const token=openLink(String(p.link_envelope||''),orderId,String(p.balance_hash||''),key);body=`${p.total_cents!=null?`Final order total: ${money(p.total_cents)}. Verified deposit: ${money(p.deposit_cents)}. `:''}Remaining balance: ${money(p.balance_cents)}. Keep your payment link private. A newer link replaces this one.`;links.push({label:'View balance payment instructions',url:`${base}/balance/${token}`});}
  else if(event==='balance_paid'){title='Your remaining payment is verified';body=`We have verified your remaining payment of ${money(p.balance_cents)}. Please wait for your collection or delivery instructions.`;}
  else if(event==='collection_access'){title='Your private collector authorisation form';body='Use the private form below to authorise, replace or revoke a collector. The link expires after 24 hours and can be used once. Enter their full name as shown on their original photo ID. Contact hello@samasama.sg for another link if needed.';}
  else if(event==='collector_changed'){title='Your collector authorisation has changed';body=p.change==='revoked'?'The third-party collection authorisation for this order has been revoked.':`Authorised collector: ${String(p.collector_name||'See your collection record')}. They must bring the order code and their original photo ID. Staff verify the person and name against the current authorisation.`;body+=' If you did not make this change, contact hello@samasama.sg immediately. No pickup code is required.';}
  else if(event==='ready'){title=p.method==='delivery'?'Your order is ready for delivery':'Your order is ready for collection';body=p.method==='delivery'?'Your order is ready for delivery. Reply to arrange the delivery details.':'Your order is ready for collection. Reply to confirm the collection location and time before travelling. Bring your order code.';}
  else throw Error('INVALID_EMAIL_EVENT');
- if(Number(p.discount_cents)>0){body+=`\nCampaign reward: ${money(p.discount_cents)} (S$10 × ${p.quantity} unit(s)). ${p.total_cents!=null?'The final total and remaining balance already include this discount.':'Reserved toward the final quote; the product must cost at least S$50 per unit before discount. The deposit is unchanged.'}`;if(p.product_subtotal_cents!=null)body+=` Product subtotal before discount: ${money(p.product_subtotal_cents)}. Agreed delivery charge: ${money(p.delivery_cents||0)}.`;}
+ if(Number(p.discount_cents)>0&&event!=='deposit_received'){body+=`\nCampaign reward: ${money(p.discount_cents)} (S$10 × ${p.quantity} unit(s)). ${p.total_cents!=null?'The final total and remaining balance already include this discount.':'Reserved toward the final quote; the product must cost at least S$50 per unit before discount. The deposit is unchanged.'}`;if(p.product_subtotal_cents!=null)body+=` Product subtotal before discount: ${money(p.product_subtotal_cents)}. Agreed delivery charge: ${money(p.delivery_cents||0)}.`;}
  if(event==='ready'&&p.method==='collection'&&Number(p.balance_cents)>0)body+=`\nRemaining product balance: ${money(p.balance_cents)}, payable at collection. Our team must verify receipt before releasing the goods.`;
  if((event==='ready'||event==='collection_access')&&p.method!=='delivery'){
   if(p.collection_policy===true)body+=`\n${COLLECTION_POLICY_TEXT}`;
-  if(typeof p.collection_url==='string'&&p.collection_url.startsWith(`${base}/collection/`))body+=`\nPrivate collector authorisation form: ${p.collection_url}\nKeep this single-use owner link private; it expires after 24 hours. Your collector needs only the order code and their original photo ID. No pickup code is required.`;
+  if(typeof p.collection_url==='string'&&p.collection_url.startsWith(`${base}/collection/`)){
+   links.push({label:'Private collector authorisation form',url:p.collection_url});
+   body+='\nKeep this single-use owner link private; it expires after 24 hours. Your collector needs only the order code and their original photo ID. No pickup code is required.';
+  }
  }
  if(!Number.isInteger(p.quantity)||Number(p.quantity)<1)throw Error('INVALID_QUANTITY');
- const lines=[`Hi ${String(p.name||'there')},`,'',body,'',`Order code: ${code}`,`Product: ${String(p.product||'Your selected product')}`,`Quantity: ${p.quantity}`,`Batch ID: ${batch}`,`Product and batch details: ${base}/group-buys/${batch}`,'','Questions? Reply to this email or contact hello@samasama.sg.','— SamaSama'];
- const image=productImage(p.image_url,base);
- const imageHtml=image?`<p><img src="${escape(image)}" alt="${escape(String(p.product||'Your product'))}" width="320" style="max-width:100%;height:auto"/></p>`:'';
- return {to:String(p.email||''),subject:`${title} · ${code}`,text:lines.join('\n'),html:imageHtml+lines.map(l=>`<p>${escape(l)}</p>`).join('')+'<p><a href="mailto:hello@samasama.sg">Contact SamaSama support</a></p>'};
+ const product=String(p.product||'Your selected product');
+ return renderOrderEmail({to:String(p.email||''),subject:`${title} · ${code}`,heading:title,preview:title,name:String(p.name||'there'),product,image:productImage(p.image_url,base),
+  paragraphs:body.split('\n'),rows:[['Product',product],['Quantity',String(p.quantity)],['Order code',code],['Batch ID',batch]],pricing:confirmationPricing(event,p),links,batchLink:`${base}/group-buys/${batch}`});
 }
 
 
 // Operational settings contain no credentials. Missing setup blocks the affected
 // new template before a send marker, never substitutes a customer placeholder.
 export function customerEmailSettings(env:Record<string,string|undefined>){
- return {payee:env.PAYNOW_PAYEE_NAME,identifier:env.PAYNOW_UEN,qr:env.PAYNOW_QR_IMAGE,
+ const payment=paymentInstructions(env);
+ return {payee:payment.payee,identifier:payment.uen,qr:payment.qr,
   location:env.COLLECTION_LOCATION,hours:env.COLLECTION_HOURS,bookingInstructions:env.COLLECTION_BOOKING_INSTRUCTIONS,
   bookingUrl:env.COLLECTION_BOOKING_URL};
 }
@@ -49,10 +87,12 @@ function customerOrderMessage(event:string,p:Record<string,unknown>,orderId:stri
  if(!/^SAMA-[A-F0-9]{16}$/.test(code))throw Error('INVALID_ORDER_CODE');
  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(batch))throw Error('INVALID_BATCH');
  if(!Number.isSafeInteger(p.quantity)||Number(p.quantity)<1||Number(p.quantity)>10)throw Error('INVALID_QUANTITY');
- const product=requiredSetting(p.product,'PRODUCT_REQUIRED'),name=String(p.name||'there');
- const settings=(p.email_settings||{})as Record<string,unknown>;
- const paragraphs:string[]=[],links:{label:string;url:string}[]=[],rows:[string,string][]=[['Product',product],['Quantity',String(p.quantity)],['Batch',`${product} · ${batch}`],['Order code',code]];
+ const legacyReceipt=event==='order_received'&&p.customer_email_v2!==true;
+ const product=legacyReceipt?String(p.product||'Your selected product'):requiredSetting(p.product,'PRODUCT_REQUIRED'),name=String(p.name||'there');
+ const settings=(p.email_settings||(legacyReceipt?customerEmailSettings(process.env):{}))as Record<string,unknown>;
+ const paragraphs:string[]=[],links:{label:string;url:string}[]=[],rows:[string,string][]=[['Product',product],['Quantity',String(p.quantity)],['Order code',code]];
  const batchUrl=`${base}/group-buys/${batch}`;
+ const notes:string[]=[];
  let subject='',preview='';let qr:string|null=null;
  const add=(...values:string[])=>paragraphs.push(...values);
  const publicLink=(label:string,url:string)=>{const parsed=new URL(url,base);if(parsed.origin!==base||parsed.username||parsed.password||parsed.search||parsed.hash||!/^\/(appointments|group-buys\/[a-f0-9-]+)\/?$/.test(parsed.pathname))throw Error('INVALID_PUBLIC_EMAIL_LINK');links.push({label,url:parsed.href});};
@@ -64,29 +104,37 @@ function customerOrderMessage(event:string,p:Record<string,unknown>,orderId:stri
   const total=p.total_cents,discount=p.discount_cents,delivery=p.delivery_cents,gross=p.product_subtotal_cents;
   [total,discount,delivery,gross,p.deposit_cents,p.balance_cents].forEach(money);
   if(Number(total)!==Number(gross)-Number(discount)+Number(delivery)||Number(discount)>Number(gross)||Number(total)!==Number(p.deposit_cents)+Number(p.balance_cents))throw Error('PAYMENT_BREAKDOWN_MISMATCH');
-  rows.push(['Final product total before discount',money(gross)],['Discount deducted',`−${money(discount)}`],['Agreed delivery charge',money(delivery)],['Deposit credited',`−${money(p.deposit_cents)}`]);
+  rows.push(['Final product total before discount',money(gross)],['Discount deducted',`−${money(discount)}`],['Agreed delivery charge',money(delivery)],['Confirmed order total',money(total)],['Deposit credited',`−${money(p.deposit_cents)}`]);
  };
  if(event==='order_received'){
-  const pay=payment();subject='Your SamaSama order is received—deposit details inside';preview='Place your deposit so we can verify your participation.';
-  rows.push(['Deposit to pay',money(p.deposit_cents)]);
-  add(`Thanks for joining this batch. We’ve received your order for ${product}.`,`Next, place your deposit via PayNow. Payee: ${pay.payee}. PayNow identifier: ${pay.identifier}. Payment reference: ${code}. Check that the payee name matches before completing your transfer.`,
-   'Your payment and allocation aren’t confirmed yet. Once we’ve checked that the funds have reached our account, we’ll send a separate deposit confirmation. Only verified deposits count towards batch progress.',ORDER_AVAILABILITY_NOTICE,ORDER_CAPACITY_REFUND_NOTICE,
-   'Your deposit forms part of your final payment—it isn’t an extra charge. Any applicable discount reduces your final balance; your deposit stays unchanged.',
-   'Already transferred? Please wait for verification before paying again.');
-  if(p.method==='delivery')add('Delivery is subject to confirmation and additional agreed charges.');
+  subject='Order received — pending payment verification';preview='Already paid? We’ll email you when your deposit is verified.';
+  rows.unshift(['Deposit to pay',money(p.deposit_cents)]);
+  add(`We’ve received your order for ${product}. The next step is deposit verification.`,
+   'Already transferred? You’re all set for now. We’ll match your payment to your order and email you as soon as we’ve verified your deposit and confirmed your place.');
+  if(legacyReceipt&&(!settings.payee||!settings.identifier)){
+   add('Still need to pay? Reply to this email for deposit instructions before you transfer.');
+  }else{
+   const pay=payment();
+   add(`Still need to pay? Use PayNow to transfer ${money(p.deposit_cents)}. Enter your order code exactly as shown in the Bill Reference Number field so we can match your payment.`);
+   rows.push(['PayNow recipient',pay.payee],['PayNow UEN',pay.identifier]);
+   rows[rows.findIndex(([label])=>label==='Order code')]=['Order code / Bill Reference Number',paynowReference(code)];
+   if(qr)links.push({label:'Open PayNow QR code',url:qr});
+  }
+  notes.push('Your deposit goes towards your order total. Any campaign discount reduces the balance you pay later.',ORDER_CAPACITY_REFUND_NOTICE);
+  if(p.method==='delivery')notes.push('We’ll confirm your delivery arrangements and any additional charges with you.');
  }else if(event==='deposit_received'){
   subject=`You’re in—your deposit for ${product} is verified`;preview='Your participation now counts towards the batch.';
   rows.push(['Deposit verified',money(p.deposit_cents)]);
   add('We’ve verified your deposit. Thanks for being part of this batch.','Your place in the batch is secured, subject to the batch proceeding. Your verified participation now counts towards its progress.',
-   'We’ll confirm whether the batch is proceeding and share the approved final price, your remaining balance and the estimated fulfilment timeline.',
+   'We’ll keep you updated on the batch and the estimated fulfilment timeline.',
    'This email confirms your deposit; it doesn’t mean procurement or shipping has started.','Any applicable discount reduces your final balance. Your deposit stays unchanged and will be credited towards your final total.',
-   'Your batch’s pricing: the final product price depends on verified participation and the applicable pricing tiers.');
+   'Only verified units count towards batch pricing.');
   publicLink('View batch progress',batchUrl);
   if(p.can_share===true){add(`Buying together could bring the price down. Know someone who’d like ${product}? Share the public batch page. More verified orders could unlock a lower final price for everyone in the batch.`);publicLink('Share this batch',batchUrl);}
  }else if(event==='balance_requested'){
   if(p.method!=='delivery')throw Error('DELIVERY_ONLY_EMAIL');payment();breakdown();
   subject=`Your remaining balance for ${product}`;preview='Your final payment breakdown and secure payment link.';
-  rows.push(['Remaining balance',money(p.balance_cents)]);
+  rows.push(['Remaining balance',money(p.balance_cents)],['Bill reference',paynowReference(code,true)]);
   const token=openLink(String(p.link_envelope||''),orderId,String(p.balance_hash||''),key);
   links.push({label:'View payment details and pay',url:`${base}/balance/${token}`});
   add(`Your remaining balance for ${product} is ready to pay. Here’s the breakdown, including your discount, verified deposit and agreed delivery charge.`,
@@ -123,10 +171,8 @@ function customerOrderMessage(event:string,p:Record<string,unknown>,orderId:stri
   add(`Your ${product} is ready for delivery arrangements. Reply to confirm the details. Delivery is subject to confirmation and any separately agreed charges. This is not a dispatch notice.`);
  }
  const image=productImage(p.image_url,base);
- if(!image)throw Error('PRODUCT_IMAGE_REQUIRED');
- const support=`Questions? Reply to this email or contact hello@samasama.sg with ${code}.`;
- const text=[`Hi ${name},`,'',...rows.map(([k,v])=>`${k}: ${v}`),'',...paragraphs,'',...links.map(l=>`${l.label}: ${l.url}`),support,'Thank you,','The SamaSama team'].join('\n\n');
- const para=(value:string)=>`<p style="margin:0 0 18px;line-height:1.65">${escape(value)}</p>`;
- const html=`<div style="background:#FAF8F5;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;color:#2E3326"><div style="display:none;max-height:0;overflow:hidden">${escape(preview)}</div><table role="presentation" width="600" style="width:100%;max-width:600px;margin:auto;background:#fff;border:1px solid #E2DCD0;border-radius:12px" cellpadding="24"><tr><td><p style="font-size:27px;font-weight:bold;color:#4A533C">SamaSama</p><h1 style="font-size:25px;line-height:1.3">${escape(subject)}</h1>${para(`Hi ${name},`)}<img src="${escape(image)}" alt="${escape(product)}" width="320" style="max-width:100%;height:auto"/><table width="100%" cellpadding="9" style="margin:20px 0;border-collapse:collapse">${rows.map(([k,v])=>`<tr><th scope="row" align="left" style="border-bottom:1px solid #E2DCD0;font-weight:normal">${escape(k)}</th><td style="border-bottom:1px solid #E2DCD0">${escape(v)}</td></tr>`).join('')}</table>${paragraphs.map(para).join('')}${qr?`<p><img src="${escape(qr)}" alt="PayNow payment QR" width="220" style="max-width:100%;height:auto"/></p>`:''}${links.map(l=>`<p><a href="${escape(l.url)}" style="display:inline-block;background:#4A533C;color:white;padding:13px 18px;border-radius:6px;text-decoration:none">${escape(l.label)}</a></p>`).join('')}${para(support)}${para('Thank you,')}<strong>The SamaSama team</strong></td></tr></table></div>`;
- return{to:String(p.email||''),subject,text,html};
+ if(!image&&!legacyReceipt)throw Error('PRODUCT_IMAGE_REQUIRED');
+ if(legacyReceipt)rows.push(['Batch ID',batch]);
+ return renderOrderEmail({to:String(p.email||''),subject,heading:event==='order_received'?'We’ve received your order.':subject,preview,name,product,image,
+  paragraphs,rows,pricing:confirmationPricing(event,p),notes,links,batchLink:legacyReceipt?batchUrl:undefined});
 }

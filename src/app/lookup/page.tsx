@@ -19,8 +19,8 @@ export const metadata: Metadata = {
 
 export default function LookupPage() {
   return (
-    <div className="container-site" style={{ padding: "4rem 2rem", minHeight: "80vh" }}>
-      <div style={{ textAlign: "center", marginBottom: "3rem" }}>
+    <div className="container-site public-tool-page">
+      <div className="public-tool-intro">
         <h1 style={{ marginBottom: "1rem" }}>Order Status</h1>
         <p style={{ fontSize: "var(--text-lg)", color: "var(--color-text-muted)", maxWidth: "600px", margin: "0 auto" }}>
           Securely check your payment verification status and track your group buy progress.

@@ -168,7 +168,7 @@ test('existing private payment pages retain advance payment instructions until t
  try{
  const jsx=(type,props)=>({type:typeof type==='string'?type:'component',props});
  const{default:page}=await loadAction('../src/app/balance/[token]/page.tsx',{
- 'react/jsx-runtime':{jsx,jsxs:jsx},'@/lib/collections/policy':{productImage:()=>null},'next/image':()=>null,'next/navigation':{notFound:()=>{throw Error('not found');}},
+ '@/components/PaymentInstructions':()=>null,'@/lib/site-settings':await loadAction('../src/lib/site-settings.ts',{}),'react/jsx-runtime':{jsx,jsxs:jsx},'@/lib/collections/policy':{productImage:()=>null},'next/image':()=>null,'next/navigation':{notFound:()=>{throw Error('not found');}},
  '@/lib/orders/balance':{loadBalanceOrder:async()=>({batch_id:randomUUID(),order_code:'SAMA-0123456789ABCDEF',quantity:1,final_total_cents:12000,deposit_due_cents:5000,balance_due_cents:7000,balance_paid_at:paid?'2026-01-01':null,fulfilment_method:method})},
  '@/lib/orders/db':{orderDb:()=>({from:table=>{const q={select:()=>q,eq:()=>q,single:async()=>({data:table==='batches'?{product_id:randomUUID()}:{name:'Dryer'}})};return q;}})},'@/lib/orders/payment-config':{paymentConfig:()=>({configured:true,uen:'TEST-UEN',payee:'Test Company'})}
  });

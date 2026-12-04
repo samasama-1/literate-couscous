@@ -1,4 +1,5 @@
 import 'server-only';
+import {tierPriceFields,type BatchPricing} from '../batches/pricing';
 import {workerMetrics,observeQuery} from '@/lib/operations/telemetry';
 import {collectionToken} from '@/lib/collections/access';
 import {orderDb} from '@/lib/orders/db';
@@ -66,14 +67,22 @@ export async function processOrderJobs(kind:'email'|'crm') {
    const sendMail=kind==='email'?(mailSender??=await prepareZohoMail(mailSendingConfig())):null;
    const sendCrm=kind==='crm'?(crmSender??=await prepareCrm(crm)):null;
    // Recheck state after network preparation; fail closed on a changed order.
-   const {data:latest,error:latestError}=await db.from('orders').select('customer_email,payment_status,deposit_verified_at,balance_token_hash,balance_token_expires_at,balance_paid_at,ready_at,fulfilled_at,final_total_cents,deposit_due_cents,balance_due_cents,fulfilment_method'+(authInstalled?',collection_access_version':'')+(process.env.CAMPAIGN_DISCOUNTS_INSTALLED==='true'?',cancelled_at':'')).eq('id',job.order_id).single<WorkerOrder>();
+   const confirmation=kind==='email'&&(job.event==='order_received'||job.event==='deposit_received');
+   const discountInstalled=process.env.CAMPAIGN_DISCOUNTS_INSTALLED==='true';
+   const receiptFields=confirmation?`,batch_pricing:batches(${tierPriceFields})${discountInstalled?',campaign_discount_cents':''}`:'';
+   const {data:latest,error:latestError}=await db.from('orders').select('customer_email,payment_status,deposit_verified_at,balance_token_hash,balance_token_expires_at,balance_paid_at,ready_at,fulfilled_at,final_total_cents,deposit_due_cents,balance_due_cents,fulfilment_method'+(authInstalled?',collection_access_version':'')+(discountInstalled?',cancelled_at':'')+receiptFields).eq('id',job.order_id).single<WorkerOrder & {batch_pricing?:BatchPricing|null;campaign_discount_cents?:number}>();
    if(latestError||!latest)throw Error('ORDER_READ_FAILED');
    if(kind==='email'&&!emailStillRelevant(job.event,job.payload,latest,Date.now(),manualBalances)){await finish('skipped','NO_LONGER_RELEVANT');continue;}
    if(kind==='email'&&collectionUrl){const boundVersion=runtimeV2?context?.order.collection_access_version:(parseInt(String(o.collection_access_version),10)||1);if(latest.collection_access_version!==boundVersion||latest.fulfilment_method!=='collection'){await finish('skipped','COLLECTION_ACCESS_CHANGED');continue;}}
    const crmPayload=kind==='crm'?crmRecord({...o,...latest}):null;
    if(customerEmails&&!context?.email_details)throw Error('EMAIL_CONTEXT_REQUIRED');
    const details=context?.email_details;
-   const message=kind==='email'?orderMessage(job.event,{...job.payload,...(customerEmails?{...details,name:o.customer_name,quantity:o.quantity,method:latest.fulfilment_method,customer_email_v2:true,email_settings:customerEmailSettings(process.env)}:{}),...(job.event==='ready'?{balance_cents:latest.balance_paid_at?0:latest.balance_due_cents}:{}),product:productName,image_url:imageUrl,batch_id:o.batch_id,collection_url:collectionUrl,collection_policy:collectionPolicy},job.order_id,origin,process.env.ORDER_EMAIL_LINK_KEY||''):null;
+   const receipt=confirmation?{
+    batch_pricing:latest.batch_pricing,quantity:o.quantity,deposit_cents:latest.deposit_due_cents,
+    discount_cents:latest.campaign_discount_cents??details?.discount_cents??job.payload.discount_cents??0,
+    total_cents:latest.final_total_cents,balance_cents:latest.balance_due_cents,balance_settled:!!latest.balance_paid_at,
+   }:{};
+   const message=kind==='email'?orderMessage(job.event,{...job.payload,...(customerEmails?{...details,name:o.customer_name,quantity:o.quantity,method:latest.fulfilment_method,customer_email_v2:true,email_settings:customerEmailSettings(process.env)}:{}),...receipt,...(job.event==='ready'?{balance_cents:latest.balance_paid_at?0:latest.balance_due_cents}:{}),product:productName,image_url:imageUrl,batch_id:o.batch_id,collection_url:collectionUrl,collection_policy:collectionPolicy},job.order_id,origin,process.env.ORDER_EMAIL_LINK_KEY||''):null;
    const {data:marker,error:markerError}=runtimeV2?await db.rpc(customerEmails?'begin_order_customer_email_send':'begin_order_job_send',{p_id:job.id,p_lease:job.lease_token,p_revision:context?.order.integration_revision,...(customerEmails?{p_contact:details?.consent_id??null,p_consent_at:details?.consent_at??null,p_promotional:job.event==='deposit_received'&&details?.can_share===true}:{})}):await db.from('order_integration_jobs').update({send_started_at:new Date().toISOString()}).eq('id',job.id).eq('status','processing').eq('lease_token',job.lease_token).is('send_started_at',null).select('id').maybeSingle();
    if(markerError)throw Error('SEND_MARKER_FAILED');
    if(runtimeV2&&marker!=='allowed'){if(marker==='deferred'||marker==='changed')metrics.deferred++;continue;}

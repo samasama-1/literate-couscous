@@ -1,3 +1,4 @@
+import * as batchPricingModule from '../src/lib/batches/pricing.ts';
 import {ORDER_AVAILABILITY_NOTICE,ORDER_CAPACITY_REFUND_NOTICE} from '../src/lib/orders/availability.ts';
 import {workerMetrics,observeQuery,observeOperation} from '../src/lib/operations/telemetry.ts';
 import test from 'node:test';
@@ -113,14 +114,19 @@ async function loadTs(relative,imports){
  vm.runInThisContext('(function(require,module,exports){'+code+'\n})')(name=>{if(name==='server-only')return {};assert.ok(name in imports,`Unexpected import ${name}`);return imports[name];},mod,mod.exports);return mod.exports;
 }
 test('actual email templates escape customer text and encrypt/decrypt private balance links without exposing them to CRM',async()=>{
- const {orderMessage}=await loadTs('../src/lib/order-integrations/messages.ts',{'../orders/availability':{ORDER_AVAILABILITY_NOTICE,ORDER_CAPACITY_REFUND_NOTICE},'./policy':{publicOrigin},'./links':{openLink},'../collections/policy':{productImage,COLLECTION_POLICY_TEXT}});
+ const {orderMessage}=await loadTs('../src/lib/order-integrations/messages.ts',{'../mail/layout':await loadTs('../src/lib/mail/layout.ts',{}),'../batches/pricing':batchPricingModule,'../site-settings':await loadTs('../src/lib/site-settings.ts',{}),'../orders/availability':{ORDER_AVAILABILITY_NOTICE,ORDER_CAPACITY_REFUND_NOTICE},'./policy':{publicOrigin},'./links':{openLink},'../collections/policy':{productImage,COLLECTION_POLICY_TEXT}});
  const id=randomUUID(),token='b'.repeat(64),hash=createHash('sha256').update(token).digest('hex');
  const p={batch_id:randomUUID(),order_code:'SAMA-0123456789ABCDEF',name:'<script>bad</script>',email:'owner@example.com',quantity:1,deposit_cents:5000,balance_cents:1000,product:'Dryer',balance_hash:hash,link_envelope:sealLink(token,id,secret)};
- const pending=orderMessage('order_received',p,id,'https://example.com',secret);assert.match(pending.text,/not yet been verified/);assert.ok(pending.text.includes(ORDER_AVAILABILITY_NOTICE));assert.ok(!pending.html.includes('<script>'));assert.ok(pending.html.includes('&lt;script&gt;'));
+ const pending=orderMessage('order_received',p,id,'https://example.com',secret);assert.match(pending.text,/deposit verification/);assert.ok(!pending.html.includes('<script>'));assert.ok(pending.html.includes('&lt;script&gt;'));
  assert.ok(pending.text.includes(ORDER_CAPACITY_REFUND_NOTICE));assert.ok(pending.html.includes(ORDER_CAPACITY_REFUND_NOTICE));
  assert.ok(!orderMessage('deposit_received',p,id,'https://example.com',secret).text.includes(ORDER_CAPACITY_REFUND_NOTICE));
  for(const event of ['order_received','deposit_received','balance_requested','balance_paid','ready']){const message=orderMessage(event,p,id,'https://example.com',secret);assert.ok(message.text.includes('Product: Dryer'));assert.ok(message.text.includes(`Batch ID: ${p.batch_id}`));assert.ok(message.text.includes(`https://example.com/group-buys/${p.batch_id}`));assert.ok(message.html.includes(`/group-buys/${p.batch_id}`));}
  const collectionReady=orderMessage('ready',{...p,method:'collection',balance_cents:1000},id,'https://example.com',secret);assert.match(collectionReady.text,/S\$10.00, payable at collection/);assert.ok(!orderMessage('ready',{...p,method:'collection',balance_cents:0},id,'https://example.com',secret).text.includes('payable at collection'));
+ for(const event of ['order_received','deposit_received','balance_requested','balance_paid','ready','collection_access','collector_changed']){
+  const message=orderMessage(event,{...p,collection_url:'https://example.com/collection/OWNER-ONLY'},id,'https://example.com',secret);
+  assert.match(message.html,/Tested first\. Bought together\./);
+  assert.match(message.html,/background:#FAF8F5/);
+ }
  const collectorNotice=orderMessage('collector_changed',{...p,change:'authorised',collector_name:'<script>Collector</script>'},id,'https://example.com',secret);assert.ok(!collectorNotice.html.includes('<script>'));assert.match(collectorNotice.text,/original photo ID/);
  const accessMail=orderMessage('collection_access',{...p,collection_url:'https://example.com/collection/OWNER-ONLY'},id,'https://example.com',secret);assert.match(accessMail.text,/24 hours/);assert.match(accessMail.text,/OWNER-ONLY/);
  const illustrated=orderMessage('balance_requested',{...p,image_url:'/dryer.png'},id,'https://example.com',secret);assert.match(illustrated.html,/<img src="https:\/\/example.com\/dryer.png"/);assert.match(illustrated.text,/hello@samasama.sg/);assert.ok(!orderMessage('balance_requested',{...p,image_url:'javascript:alert(1)'},id,'https://example.com',secret).html.includes('<img'));
@@ -146,7 +152,7 @@ test('worker leases, pre-send retries, changed state, RPC failure and ambiguous 
  Object.assign(job,patch);return single?{data:{id:job.id}}:{data:null};
  }return q;
  }};
- const {processOrderJobs}=await loadTs('../src/lib/order-integrations/worker.ts',{
+ const {processOrderJobs}=await loadTs('../src/lib/order-integrations/worker.ts',{'../batches/pricing':batchPricingModule,
  '@/lib/operations/telemetry':{workerMetrics,observeQuery,observeOperation},'@/lib/collections/access':{collectionToken},'@/lib/orders/db':{orderDb:()=>db},'@/lib/mail/config':{mailSendingConfig:()=>({})},
  '@/lib/mail/zoho-transport':{prepareZohoMail:async()=>{if(scenario==='preparation')throw Error('PRIVATE');return async()=>{sends++;if(scenario==='timeout')throw Error('PRIVATE');return '123';};}},
  './policy':{emailStillRelevant,publicOrigin},'./messages':{orderMessage:()=>({to:'owner@example.com',text:'Test'})},'./crm':{validateCrm:()=>{},prepareCrm:()=>{},crmRecord:()=>{}}
@@ -178,7 +184,7 @@ test('V2 worker batches contexts, reuses invocation auth and never POSTs a defer
  throw Error('Unexpected RPC '+name);
  },from(table){let patch;const filters=[];const q={select(){return q;},update(v){patch=v;return q;},eq(k,v){filters.push([k,v]);return q;},async single(){assert.equal(table,'orders');return {data:order(jobs[0])};},async maybeSingle(){return apply();},then(resolve,reject){return Promise.resolve(apply()).then(resolve,reject);}};
  function apply(){const j=state.get(filters.find(([k])=>k==='id')?.[1]);assert.ok(j);assert.ok(filters.every(([k,v])=>j[k]===v));Object.assign(j,patch);return {data:{id:j.id}};}return q;}};
- const {processOrderJobs}=await loadTs('../src/lib/order-integrations/worker.ts',{
+ const {processOrderJobs}=await loadTs('../src/lib/order-integrations/worker.ts',{'../batches/pricing':batchPricingModule,
  '@/lib/operations/telemetry':{workerMetrics,observeQuery},'@/lib/collections/access':{collectionToken},'@/lib/orders/db':{orderDb:()=>db},'@/lib/mail/config':{mailSendingConfig:()=>({})},
  '@/lib/mail/zoho-transport':{prepareZohoMail:async()=>{preparations++;return async()=>{sends++;return '123';};}},
  './policy':{emailStillRelevant,publicOrigin},'./messages':{orderMessage:()=>({to:'owner@example.com',text:'Test'})},'./crm':{validateCrm:()=>{},prepareCrm:()=>{},crmRecord:()=>{}}
@@ -205,14 +211,34 @@ test('V2 worker batches contexts, reuses invocation auth and never POSTs a defer
  });
 
 test('customer email templates render approved events, truthful money, safe links and conditional promotion',async()=>{
- const {orderMessage,customerEmailSettings}=await loadTs('../src/lib/order-integrations/messages.ts',{'../orders/availability':{ORDER_AVAILABILITY_NOTICE,ORDER_CAPACITY_REFUND_NOTICE},'./policy':{publicOrigin},'./links':{openLink},'../collections/policy':{productImage,COLLECTION_POLICY_TEXT}});
+ const {orderMessage,customerEmailSettings}=await loadTs('../src/lib/order-integrations/messages.ts',{'../mail/layout':await loadTs('../src/lib/mail/layout.ts',{}),'../batches/pricing':batchPricingModule,'../site-settings':await loadTs('../src/lib/site-settings.ts',{}),'../orders/availability':{ORDER_AVAILABILITY_NOTICE,ORDER_CAPACITY_REFUND_NOTICE},'./policy':{publicOrigin},'./links':{openLink},'../collections/policy':{productImage,COLLECTION_POLICY_TEXT}});
  const id=randomUUID(),batch=randomUUID(),token='b'.repeat(64),hash=createHash('sha256').update(token).digest('hex');
  const p={customer_email_v2:true,batch_id:batch,order_code:'SAMA-0123456789ABCDEF',name:'<script>Owner</script>',email:'owner@example.test',quantity:2,deposit_cents:11900,total_cents:21800,product_subtotal_cents:23800,discount_cents:2000,delivery_cents:0,balance_cents:9900,outstanding_cents:9900,received_cents:9900,product:'Studio-Air',image_url:'/dryer.webp',method:'delivery',balance_hash:hash,link_envelope:sealLink(token,id,secret),email_settings:customerEmailSettings({PAYNOW_PAYEE_NAME:'SamaSama',PAYNOW_UEN:'202600001A',PAYNOW_QR_IMAGE:'/paynow.png',COLLECTION_LOCATION:'Warehouse test location',COLLECTION_HOURS:'By agreed appointment'})};
  const render=(event,change={})=>orderMessage(event,{...p,...change},id,'https://example.com',secret);
  for(const event of ['order_received','deposit_received','balance_requested','balance_paid','ready']){
-  const mail=render(event);assert.ok(!mail.html.includes('<script>'));assert.ok(mail.html.includes('&lt;script&gt;'));assert.match(mail.html,/<table/);assert.match(mail.html,/dryer.webp/);assert.match(mail.text,/hello@samasama.sg/);assert.ok(!mail.text.includes('[Payment'));assert.ok(!mail.text.includes('Share this batch'));
+  const mail=render(event);assert.match(mail.html,/Tested first\. Bought together\./);assert.ok(!mail.html.includes('<script>'));assert.ok(mail.html.includes('&lt;script&gt;'));assert.match(mail.html,/<table/);assert.match(mail.html,/dryer.webp/);assert.match(mail.text,/hello@samasama.sg/);assert.ok(!mail.text.includes('[Payment'));assert.ok(!mail.text.includes('Share this batch'));
  }
  assert.ok(render('order_received').text.includes(ORDER_CAPACITY_REFUND_NOTICE));
+ const pricing={target_capacity:15,minimum_verified_units:4,tier_1_price:119,tier_2_price:109,tier_2_start:5,tier_3_price:99,tier_3_start:11};
+ for(const customer_email_v2 of [true,false]){
+  for(const event of ['order_received','deposit_received']){
+   const draft={customer_email_v2,batch_pricing:pricing,total_cents:null,balance_cents:null};
+   const mail=render(event,draft);
+   for(const format of [mail.text,mail.html]){
+    assert.ok(format.includes('Tier 2 · 5–10 verified units'));
+    assert.ok(format.includes('S$99.00 each after discount (usually S$109.00) · S$198.00 product total · S$79.00 remaining after deposit'));
+    assert.ok(format.includes('exclude any delivery charge'));
+   }
+   const confirmed=render(event,{customer_email_v2,batch_pricing:pricing});
+   assert.match(confirmed.text,/Confirmed order total: S\$218.00/);
+   assert.doesNotMatch(confirmed.text,/Estimated product pricing/);
+   const noCode=render(event,{...draft,discount_cents:0});
+   assert.match(noCode.text,/S\$109.00 each · S\$218.00 product total · S\$99.00 remaining/);
+   const low=render(event,{...draft,batch_pricing:{...pricing,tier_3_price:49.99}});
+   assert.match(low.text,/Below the S\$50 reward minimum/);
+   assert.doesNotMatch(low.text,/S\$39.99 each/);
+  }
+ }
  const plain=render('deposit_received');assert.match(plain.text,/View batch progress/);assert.ok(!plain.text.includes('Share this batch'));
  const promotional=render('deposit_received',{can_share:true});assert.match(promotional.text,/Share this batch/);assert.ok(!promotional.text.includes('/balance/'));
  const balance=render('balance_requested');assert.match(balance.text,/S\$238.00/);assert.match(balance.text,/−S\$20.00/);assert.match(balance.text,/Remaining balance: S\$99.00/);assert.match(balance.html,/href="https:\/\/example.com\/balance\//);
@@ -242,7 +268,7 @@ test('customer-email worker uses bounded contexts and guarded sends; setup/RPC f
    if(name==='record_order_worker_metrics')return{};throw Error('Unexpected RPC '+name);
   },from(table){let patch;const filters=[];const q={select(){return q;},update(v){patch=v;return q;},eq(k,v){filters.push([k,v]);return q;},async single(){assert.equal(table,'orders');return{data:order(jobs[0])};},async maybeSingle(){return apply();},then(resolve,reject){return Promise.resolve(apply()).then(resolve,reject);}};
    function apply(){const j=jobs.find(j=>j.id===filters.find(([k])=>k==='id')?.[1]);assert.ok(j);Object.assign(j,patch);return{data:{id:j.id}};}return q;}};
-  const {processOrderJobs}=await loadTs('../src/lib/order-integrations/worker.ts',{
+  const {processOrderJobs}=await loadTs('../src/lib/order-integrations/worker.ts',{'../batches/pricing':batchPricingModule,
    '@/lib/operations/telemetry':{workerMetrics,observeQuery},'@/lib/collections/access':{collectionToken},'@/lib/orders/db':{orderDb:()=>db},'@/lib/mail/config':{mailSendingConfig:()=>({})},
    '@/lib/mail/zoho-transport':{prepareZohoMail:async()=>async()=>{sends++;if(scenario==='timeout')throw Error('PRIVATE provider timeout');return'123';}},
    './policy':{emailStillRelevant,publicOrigin},'./messages':{customerEmailSettings:()=>({}),orderMessage:(event,p)=>{assert.equal(p.customer_email_v2,true);assert.equal(p.name,'Owner');assert.equal(p.can_share,true);if(scenario==='setup_missing')throw Error('PAYMENT_SETUP_REQUIRED');return{to:p.email,text:'Test'};}},'./crm':{validateCrm:()=>{},prepareCrm:()=>{},crmRecord:()=>{}}

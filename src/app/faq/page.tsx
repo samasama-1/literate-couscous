@@ -1,3 +1,4 @@
+import PublicPageIntro from "@/components/PublicPageIntro";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -18,16 +19,24 @@ export const metadata: Metadata = {
 
 const faqs = [
   {
-    question: "Why are the prices so much cheaper than retail?",
-    answer: "We cut out the middlemen—distributors, wholesalers, and retail showrooms. By aggregating orders into a single large 'batch', we negotiate directly with the factory at wholesale volume prices. You pay what the product is actually worth, not the marketing markup."
+    question: "Does registering interest place an order?",
+    answer: "No. Registration is free and helps us choose what to bring in. If we open a batch, you can see the confirmed details and decide whether to order."
   },
   {
-    question: "Is my deposit safe?",
-    answer: "Yes. Deposits are securely held. If a batch fails to reach its minimum required volume by the closing date, your deposit is refunded in full via PayNow within 10 business days from the date we confirm that the group-buy will not proceed."
+    question: "How is the batch price decided?",
+    answer: "Each batch lists its price tiers. We count the units with verified deposits, then confirm the final batch price when the batch closes. Reaching the minimum lets our team approve the batch."
   },
   {
-    question: "What happens if I change my mind?",
-    answer: "You can cancel your participation and get a full refund of your deposit anytime BEFORE the batch officially closes and the order is placed with the factory. Once the batch is locked and production begins, deposits become non-refundable."
+    question: "What happens to my deposit if the batch cannot proceed?",
+    answer: "If the batch misses its minimum, we refund your deposit to your original payment method within 10 business days of confirming the batch will not proceed. If capacity is unavailable after you pay, we will contact you and refund your deposit to your original payment method."
+  },
+  {
+    question: "What if I change my mind?",
+    answer: "Email hello@samasama.sg with your order code before the batch closes. We review cancellation requests individually and refund approved requests within 10 business days of approval. Once the batch has closed and procurement has started, deposits are generally non-refundable."
+  },
+  {
+    question: "When do I pay the balance?",
+    answer: "For self-collection, pay at the desk. For Singapore delivery, we email the final balance request once the delivery charge is confirmed. We verify the funds before releasing your order."
   },
   {
     question: "Do these appliances come with a warranty?",
@@ -39,42 +48,35 @@ const faqs = [
   },
   {
     question: "How long does delivery take?",
-    answer: "Because these are factory-direct group buys, timelines vary. Usually, it takes 3-4 weeks from the date the batch CLOSES for the items to be manufactured, shipped via sea freight, and cleared through Singapore customs. We send order updates by email."
+    answer: "Each batch has its own estimated timeline, which we share before ordering opens. If that estimate changes, we will update buyers by email."
   }
 ];
 
 export default function FAQPage() {
   return (
     <div style={{ background: "white", minHeight: "100vh", paddingBottom: "var(--space-4xl)" }}>
-      <section className="section" style={{ background: "var(--color-surface)", borderBottom: "1px solid var(--color-border)" }}>
-        <div className="container-site">
-          <div style={{ maxWidth: "800px", margin: "0 auto", textAlign: "center" }}>
-            <h1 style={{ marginBottom: "1rem" }}>Frequently Asked Questions</h1>
-            <p style={{ fontSize: "var(--text-lg)" }}>
-              Everything you need to know about SamaSama group buys.
-            </p>
-          </div>
-        </div>
-      </section>
+      <PublicPageIntro eyebrow="A little clarity" title="Frequently Asked Questions">
+        <p>Find out how interest registration, deposits, pricing and delivery work.</p>
+      </PublicPageIntro>
 
       <section className="section">
         <div className="container-site">
-          <div style={{ maxWidth: "800px", margin: "0 auto", display: "flex", flexDirection: "column", gap: "1.5rem" }}>
+          <div className="public-faq-list">
             {faqs.map((faq, index) => (
-              <div key={index} className="card" style={{ padding: "2rem" }}>
-                <h3 style={{ marginBottom: "1rem", fontSize: "1.25rem", color: "var(--color-primary)" }}>
+              <article key={index} className="public-faq-item">
+                <h2>
                   {faq.question}
-                </h3>
+                </h2>
                 <p style={{ margin: 0, color: "var(--color-primary-muted)" }}>
                   {faq.answer}
                 </p>
-              </div>
+              </article>
             ))}
 
-            <div className="card" style={{ padding: "2rem" }}>
-              <h3 style={{ marginBottom: "1rem", fontSize: "1.25rem", color: "var(--color-primary)" }}>
+            <article className="public-faq-item">
+              <h2>
                 How does SamaSama decide what is worth recommending?
-              </h3>
+              </h2>
               <p style={{ margin: 0, color: "var(--color-primary-muted)" }}>
                 We use the SamaSama Standard to review suppliers, claims,
                 samples, Singapore requirements, production quality and
@@ -83,11 +85,11 @@ export default function FAQPage() {
                   Read how the Standard works.
                 </Link>
               </p>
-            </div>
+            </article>
           </div>
 
-          <div style={{ textAlign: "center", marginTop: "4rem", padding: "3rem", background: "var(--color-surface)", borderRadius: "var(--radius-xl)", border: "2px solid var(--color-border)" }}>
-            <h3 style={{ marginBottom: "1rem" }}>Still have questions?</h3>
+          <div className="public-support-card">
+            <h2>Still have questions?</h2>
             <p style={{ marginBottom: "2rem" }}>Email hello@samasama.sg and our team will help.</p>
             <a href="mailto:hello@samasama.sg" className="btn btn-primary">
               Email us

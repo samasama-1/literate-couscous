@@ -113,3 +113,16 @@ test('authenticated mail-preparation diagnostics expose only fixed stages and al
   const r=await handler(request());const b=await r.json();assert.equal(r.status,503);assert.equal(b.stage,'mail_preparation');assert.equal(b.code,code==='PRIVATE_CUSTOMER_SECRET'?'CHECK_REQUIRED':code);assert.ok(!JSON.stringify(b).includes('PRIVATE'));
  }
 });
+
+test('credential checks require a distinct signed one-use nonce and never claim jobs or send email',async()=>{
+ const endpoint='https://project.supabase.co/functions/v1/operations-alerts/credentials-check';
+ const signed=(channel='operations-credentials',body='{}')=>new Request(endpoint,{method:'POST',headers:{'x-monitor-id':id,'x-monitor-issued':issued,'x-monitor-signature':createHmac('sha256',secret).update(`${channel}:${id}:${issued}`).digest('hex')},body});
+ let prepared=0,sent=0;const calls=[];
+ const h=makeHandler({secret,enabled:false,rpc:async name=>{calls.push(name);return{data:true};},prepareMail:async()=>{prepared++;return async()=>{sent++;};}});
+ assert.equal((await h(signed('operations-monitor'))).status,401);assert.equal(prepared,0);assert.equal(calls.length,0);
+ assert.equal((await h(signed('operations-credentials','{"extra":true}'))).status,400);assert.equal(calls.length,0);
+ const ok=await h(signed());assert.equal(ok.status,200);assert.deepEqual(await ok.json(),{credentials_valid:true});assert.equal(prepared,1);assert.equal(sent,0);assert.deepEqual(calls,['claim_operations_monitor']);
+ const replay=makeHandler({secret,rpc:async()=>({data:false}),prepareMail:async()=>{throw Error('must not prepare');}});assert.equal((await replay(signed())).status,401);
+ const invalid=makeHandler({secret,rpc:async()=>({data:true}),prepareMail:async()=>{throw Object.assign(Error('PRIVATE_BODY'),{code:'MAIL_REFRESH_INVALID_TOKEN'});}});
+ const r=await invalid(signed());assert.equal(r.status,503);assert.deepEqual(await r.json(),{error:'Monitoring unavailable',stage:'mail_preparation',code:'MAIL_REFRESH_INVALID_TOKEN'});
+});

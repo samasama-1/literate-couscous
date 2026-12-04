@@ -1,3 +1,4 @@
+import PublicPageIntro from "@/components/PublicPageIntro";
 import Link from "next/link";
 
 export const metadata = {
@@ -9,18 +10,9 @@ export default function WhyDirectPage() {
   return (
     <div style={{ background: "white", minHeight: "100vh", paddingBottom: "var(--space-4xl)" }}>
       {/* Hero */}
-      <section className="section" style={{ background: "var(--color-blue)", borderBottom: "2px solid var(--color-primary)" }}>
-        <div className="container-site">
-          <div style={{ maxWidth: "800px", margin: "0 auto", textAlign: "center" }}>
-            <h1 style={{ color: "var(--color-primary)", marginBottom: "1rem" }}>
-              Why Factory Direct?
-            </h1>
-            <p style={{ fontSize: "var(--text-xl)", fontWeight: 600, color: "var(--color-primary)", margin: 0 }}>
-              Stop paying for logos. Start paying for quality.
-            </p>
-          </div>
-        </div>
-      </section>
+      <PublicPageIntro eyebrow="Closer to the source" title="Why Factory Direct?">
+        <p>Stop paying for logos. Start paying for quality.</p>
+      </PublicPageIntro>
 
       {/* Content */}
       <section className="section">
@@ -67,7 +59,7 @@ export default function WhyDirectPage() {
               <p style={{ fontSize: "var(--text-lg)", marginBottom: "2rem" }}>
                 That&apos;s where we add the final layer of value. We negotiate spare parts directly into our factory contracts and maintain a local repair network in Singapore. You get factory-direct prices, but with local peace of mind.
               </p>
-              <Link href="/products" className="btn btn-primary btn-lg">
+              <Link href="/#deals" className="btn btn-primary btn-lg">
                 See What We&apos;re Buying Next
               </Link>
             </div>
