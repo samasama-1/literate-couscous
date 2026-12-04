@@ -47,7 +47,15 @@ export async function prepareCrm(c:CrmConfig,request:typeof fetch=fetch) {
  const response=await request(`${c.accountsUrl}/oauth/v2/token`,{method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',client_id:c.clientId,client_secret:c.clientSecret,refresh_token:c.refreshToken})});
  const auth=await response.json();if(!response.ok||typeof auth.access_token!=='string'||!auth.access_token||/[\r\n]/.test(auth.access_token))throw Error('CRM_AUTHORIZATION');
  const schema=await request(`${c.apiUrl}/crm/v8/settings/fields?module=${encodeURIComponent(c.module)}`,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000),headers:{Authorization:`Zoho-oauthtoken ${auth.access_token}`}});
- if(!schema.ok)throw Error('CRM_FIELDS_HTTP_'+schema.status);validateOrderFields(await schema.json());
+ if(!schema.ok){
+  let code='';
+  try {
+   const body=await schema.json();
+   if(['INVALID_MODULE','OAUTH_SCOPE_MISMATCH','NO_PERMISSION','INVALID_URL_PATTERN','INVALID_REQUEST_METHOD','INVALID_DATA','MANDATORY_NOT_FOUND','AUTHORIZATION_FAILED','INVALID_TOKEN','NOT_SUPPORTED'].includes(body?.code))code=body.code;
+  } catch {}
+  throw Error(code?'CRM_FIELDS_ZOHO_'+code:'CRM_FIELDS_HTTP_'+schema.status);
+ }
+ validateOrderFields(await schema.json());
  return async (record:Record<string,unknown>)=>{
  const result=await request(`${c.apiUrl}/crm/v8/${c.module}/upsert`,{method:'POST',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000),headers:{Authorization:`Zoho-oauthtoken ${auth.access_token}`,'Content-Type':'application/json'},body:JSON.stringify({data:[record],duplicate_check_fields:['Name'],trigger:[],skip_feature_execution:[{name:'cadences',action:'insert'},{name:'cadences',action:'update'}]})});
  const data=await result.json();const row=data?.data?.[0];if(!result.ok||row?.status!=='success'||typeof row?.details?.id!=='string'||!/^\d{1,30}$/.test(row.details.id))throw Error('CRM_WRITE_UNCONFIRMED');return row.details.id as string;

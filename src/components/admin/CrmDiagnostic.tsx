@@ -26,6 +26,8 @@ export default function CrmDiagnostic() {
       const code = typeof data.result === 'string' ? data.result : '';
       if (/^CRM_FIELD_INVALID:[A-Za-z_]+$/.test(code)) {
         setResult('The CRM field ' + code.slice('CRM_FIELD_INVALID:'.length) + ' is missing, has a different type, or does not allow API create and update.');
+      } else if (/^CRM_FIELDS_ZOHO_(INVALID_MODULE|OAUTH_SCOPE_MISMATCH|NO_PERMISSION|INVALID_URL_PATTERN|INVALID_REQUEST_METHOD|INVALID_DATA|MANDATORY_NOT_FOUND|AUTHORIZATION_FAILED|INVALID_TOKEN|NOT_SUPPORTED)$/.test(code)) {
+        setResult('Zoho field-settings response: ' + code.slice('CRM_FIELDS_ZOHO_'.length) + '.');
       } else if (/^CRM_FIELDS_HTTP_[1-5][0-9]{2}$/.test(code)) {
         setResult('Zoho returned HTTP ' + code.slice(-3) + ' when reading Orders field settings. Check CRM permissions and the module.');
       } else {

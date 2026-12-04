@@ -31,6 +31,8 @@ test('CRM diagnostic requires same-origin admin access, rate limits, and returns
   }
   failure = 'CRM_FIELD_CONFIGURATION:Name';
   assert.equal((await (await run('https://example.test')).json()).result,'CRM_FIELD_INVALID:Name');
+  failure = 'CRM_FIELDS_ZOHO_INVALID_MODULE';
+  assert.equal((await (await run('https://example.test')).json()).result,'CRM_FIELDS_ZOHO_INVALID_MODULE');
   failure = 'CRM_FIELDS_HTTP_403';
   assert.equal((await (await run('https://example.test')).json()).result,'CRM_FIELDS_HTTP_403');
   failure = 'CRM_FIELD_CONFIGURATION:untrusted';

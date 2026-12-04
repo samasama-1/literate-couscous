@@ -37,6 +37,7 @@ export async function POST(request: Request) {
     await prepareCrm(config);
     return reply('CRM_CONNECTION_OK');
   } catch (error) {
+    if (error instanceof Error && /^CRM_FIELDS_ZOHO_(INVALID_MODULE|OAUTH_SCOPE_MISMATCH|NO_PERMISSION|INVALID_URL_PATTERN|INVALID_REQUEST_METHOD|INVALID_DATA|MANDATORY_NOT_FOUND|AUTHORIZATION_FAILED|INVALID_TOKEN|NOT_SUPPORTED)$/.test(error.message)) return reply(error.message);
     if (error instanceof Error && /^CRM_FIELDS_HTTP_[1-5][0-9]{2}$/.test(error.message)) return reply(error.message);
     if (error instanceof Error && error.message.startsWith('CRM_FIELD_CONFIGURATION:')) {
       const field = error.message.slice('CRM_FIELD_CONFIGURATION:'.length);
