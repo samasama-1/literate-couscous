@@ -11,7 +11,7 @@ test('CRM diagnostic requires same-origin admin access, rate limits, and returns
   const dependencies = {
     '@/lib/adminAuth': {verifyAdminAccess: async () => {if (!authorized) throw Error('private'); return {email:'admin@example.test'};}},
     '@/lib/campaigns/security': {limitRequest: async () => {if (limited) throw Error('private');}},
-    '@/lib/order-integrations/crm': {prepareCrm: async () => {calls++; if (failure) throw Error(failure);}},
+    '@/lib/order-integrations/crm': {orderFieldTypes:{Name:['text']},prepareCrm: async () => {calls++; if (failure) throw Error(failure);}},
   };
   const testModule = {exports:{}};
   vm.runInThisContext('(function(require,module,exports){'+code+'\n})')(name=>dependencies[name], testModule, testModule.exports);
@@ -29,6 +29,12 @@ test('CRM diagnostic requires same-origin admin access, rate limits, and returns
     failure = code;
     assert.equal((await (await run('https://example.test')).json()).result,code);
   }
+  failure = 'CRM_FIELD_CONFIGURATION:Name';
+  assert.equal((await (await run('https://example.test')).json()).result,'CRM_FIELD_INVALID:Name');
+  failure = 'CRM_FIELDS_HTTP_403';
+  assert.equal((await (await run('https://example.test')).json()).result,'CRM_FIELDS_HTTP_403');
+  failure = 'CRM_FIELD_CONFIGURATION:untrusted';
+  assert.equal((await (await run('https://example.test')).json()).result,'CRM_CONNECTION_FAILED');
   failure = 'sensitive provider error';
   assert.deepEqual(await (await run('https://example.test')).json(),{result:'CRM_CONNECTION_FAILED'});
 });

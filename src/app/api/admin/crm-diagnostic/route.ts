@@ -1,6 +1,6 @@
 import {verifyAdminAccess} from '@/lib/adminAuth';
 import {limitRequest} from '@/lib/campaigns/security';
-import {prepareCrm} from '@/lib/order-integrations/crm';
+import {orderFieldTypes, prepareCrm} from '@/lib/order-integrations/crm';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -37,6 +37,11 @@ export async function POST(request: Request) {
     await prepareCrm(config);
     return reply('CRM_CONNECTION_OK');
   } catch (error) {
+    if (error instanceof Error && /^CRM_FIELDS_HTTP_[1-5][0-9]{2}$/.test(error.message)) return reply(error.message);
+    if (error instanceof Error && error.message.startsWith('CRM_FIELD_CONFIGURATION:')) {
+      const field = error.message.slice('CRM_FIELD_CONFIGURATION:'.length);
+      if (Object.hasOwn(orderFieldTypes, field)) return reply('CRM_FIELD_INVALID:' + field);
+    }
     const safe = ['CRM_CONFIGURATION', 'CRM_AUTHORIZATION', 'CRM_FIELD_CONFIGURATION'];
     return reply(error instanceof Error && safe.includes(error.message) ? error.message : 'CRM_CONNECTION_FAILED');
   }

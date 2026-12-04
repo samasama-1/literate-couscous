@@ -23,7 +23,14 @@ export default function CrmDiagnostic() {
     try {
       const response = await fetch('/api/admin/crm-diagnostic', {method: 'POST', cache: 'no-store'});
       const data = await response.json();
-      setResult(messages[data.result] || messages.CRM_CONNECTION_FAILED);
+      const code = typeof data.result === 'string' ? data.result : '';
+      if (/^CRM_FIELD_INVALID:[A-Za-z_]+$/.test(code)) {
+        setResult('The CRM field ' + code.slice('CRM_FIELD_INVALID:'.length) + ' is missing, has a different type, or does not allow API create and update.');
+      } else if (/^CRM_FIELDS_HTTP_[1-5][0-9]{2}$/.test(code)) {
+        setResult('Zoho returned HTTP ' + code.slice(-3) + ' when reading Orders field settings. Check CRM permissions and the module.');
+      } else {
+        setResult(messages[code] || messages.CRM_CONNECTION_FAILED);
+      }
     } catch {
       setResult(messages.CRM_CONNECTION_FAILED);
     } finally {
