@@ -3,7 +3,6 @@ import {orderDb} from '@/lib/orders/db';
 import styles from './workspace.module.css';
 type Incident={code:string;active:boolean;first_seen_at:string;last_seen_at:string;resolved_at:string|null;acknowledged_at:string|null};
 export default async function OperationsAlerts(){
- if(process.env.OPERATIONS_ALERTS_INSTALLED!=='true')return <section className={styles.panel}><h2>Operational alerts</h2><p>Prepared but not installed/activated. Alerts are not yet being sent to hello@samasama.sg.</p></section>;
  const {data,error}=await orderDb().rpc('operations_alert_report');
  if(error||!data)return <section className={styles.panel}><h2>Operational alerts</h2><p role="alert">Monitoring status unavailable. Do not assume operations are healthy.</p></section>;
  const time=(v:string|null)=>v?new Date(v).toLocaleString('en-SG',{timeZone:'Asia/Singapore'}):'Not recorded';
