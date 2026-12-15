@@ -1,5 +1,13 @@
 # SamaSama public-launch checklist
 
+## Interest-registration preparation — 15 December 2026
+
+On 15 December, with Marcus’s approval, “Final Test” was moved to Draft and both open test batches were closed. All four campaigns are Draft and all three test batches are closed. The affected campaign and checkout URLs return 404; the homepage redirects to Coming Soon.
+
+Production has two issued campaign codes, one associated with an email that has a verified order. The reviewed migration `database/sql/campaign_first_order_award.sql` was applied with approval on 15 December. It prevents issuing a new first-order reward or attaching an ineligible existing code to a new confirmation. Both issued codes remain. Function ownership, search paths and service-only EXECUTE were verified. Local tests cover paid customers, repeat emails and eligible new customers; a controlled production registration and checkout remains outstanding.
+
+A new private “SamaSama first shortlist” live-mode draft was created on 15 December with the four approved starting prices. Public slug first-shortlist remains Draft. Its short descriptions and name were selected for review, and its admin preview incorrectly shows the offer disabled; the local preview fix still needs review and deployment. The earlier four-product test draft retains old prices and remains a test. On 15 December the existing monitor reported no active incidents and the latest backup had succeeded. The earlier held alert was reconciled with approval and the recovery notice was accepted. Zoho CRM was upgraded and the three previously failed test jobs were synced. Confirm campaign confirmation retries, provider capacity and the live campaign content before opening registration.
+
 ## Current release view — 3 December 2026
 
 This section is the current action list; dated preparation/history below is retained as evidence, not a claim that every old checkbox is still outstanding.

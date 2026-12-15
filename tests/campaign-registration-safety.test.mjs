@@ -232,3 +232,51 @@ test('customer email SQL bounds enrichment, preserves grants, rechecks consent a
   }
  }finally{await db.close();}
 });
+
+test('first-order campaign award excludes previous paid customers without changing their registration',async()=>{
+ const {db,submit}=await fixture();
+ try {
+  await db.exec(await readFile(new URL('../database/sql/campaign_marketing_offer.sql',import.meta.url),'utf8'));
+  const fix=await readFile(new URL('../database/sql/campaign_first_order_award.sql',import.meta.url),'utf8');
+  await db.exec(fix);await db.exec(fix);
+  await db.query("INSERT INTO orders(order_code,customer_email,payment_status,deposit_verified_at,quantity) VALUES('SAMA-0123456789ABCDEF','buyer@example.test','VERIFIED',now(),1)");
+  const result=await submit({marketing_consent_version:'campaign-email-offer-2026-11-17'});
+  assert.ok(result.result.delivery_id);
+  assert.equal((await db.query('SELECT count(*)::int n FROM campaign_discount_codes')).rows[0].n,0);
+  const job=(await db.query('SELECT metadata FROM email_deliveries WHERE id=$1',[result.result.delivery_id])).rows[0];
+  assert.equal(job.metadata.campaign_coupon_id,undefined);
+  assert.equal((await db.query('SELECT count(*)::int n FROM campaign_leads')).rows[0].n,1);
+ } finally {await db.close();}
+});
+
+test('repeat confirmation excludes a code when the customer has since placed a paid order',async()=>{
+ const {db,submit}=await fixture();
+ try {
+  await db.exec(await readFile(new URL('../database/sql/campaign_marketing_offer.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../database/sql/campaign_first_order_award.sql',import.meta.url),'utf8'));
+  const first=await submit({marketing_consent_version:'campaign-email-offer-2026-11-17'});
+  assert.ok((await db.query('SELECT metadata FROM email_deliveries WHERE id=$1',[first.result.delivery_id])).rows[0].metadata.campaign_coupon_id);
+  await db.query("INSERT INTO orders(order_code,customer_email,payment_status,deposit_verified_at,quantity) VALUES('SAMA-0123456789ABCDEF','buyer@example.test','VERIFIED',now(),1)");
+  await db.query("UPDATE email_deliveries SET created_at=now()-interval '11 minutes'");
+  const second=await submit({marketing_consent_version:'campaign-email-offer-2026-11-17'});
+  const job=(await db.query('SELECT metadata FROM email_deliveries WHERE id=$1',[second.result.delivery_id])).rows[0];
+  assert.equal(job.metadata.campaign_coupon_id,undefined);
+  assert.equal((await db.query('SELECT count(*)::int n FROM campaign_discount_codes')).rows[0].n,1);
+ } finally {await db.close();}
+});
+
+test('first-order award still issues and reuses a code for an eligible subscriber',async()=>{
+ const {db,submit}=await fixture();
+ try {
+  await db.exec(await readFile(new URL('../database/sql/campaign_marketing_offer.sql',import.meta.url),'utf8'));
+  await db.exec(await readFile(new URL('../database/sql/campaign_first_order_award.sql',import.meta.url),'utf8'));
+  const first=await submit({marketing_consent_version:'campaign-email-offer-2026-11-17'});
+  const original=(await db.query('SELECT id,expires_at FROM campaign_discount_codes')).rows[0];
+  assert.ok(original.id);
+  assert.equal((await db.query('SELECT metadata FROM email_deliveries WHERE id=$1',[first.result.delivery_id])).rows[0].metadata.campaign_coupon_id,original.id);
+  await db.query("UPDATE email_deliveries SET created_at=now()-interval '11 minutes'");
+  const again=await submit({marketing_consent_version:'campaign-email-offer-2026-11-17'});
+  assert.equal((await db.query('SELECT metadata FROM email_deliveries WHERE id=$1',[again.result.delivery_id])).rows[0].metadata.campaign_coupon_id,original.id);
+  assert.equal((await db.query('SELECT count(*)::int n FROM campaign_discount_codes')).rows[0].n,1);
+ } finally {await db.close();}
+});
